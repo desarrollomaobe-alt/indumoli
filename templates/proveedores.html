@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block title %}Proveedores - IndumOli POS{% endblock %}
+
+{% block header_icon %}🏭{% endblock %}
+{% block header_title %}Proveedores{% endblock %}
+
+{% block content %}
+<div class="content-grid">
+    <div class="form-card">
+        <h3>🏭 Proveedor</h3>
+        <form id="proveedor-form">
+            <input type="hidden" id="prov-id">
+            <div class="form-group">
+                <label>Nombre *</label>
+                <input type="text" id="prov-nombre" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>Teléfono</label>
+                <input type="text" id="prov-telefono" class="form-control">
+            </div>
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="prov-email" class="form-control">
+            </div>
+            <div class="form-group">
+                <label>CUIT</label>
+                <input type="text" id="prov-cuit" class="form-control">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">💾 Guardar</button>
+                <button type="button" class="btn btn-danger" onclick="borrarProveedor()">🗑 Borrar</button>
+                <button type="button" class="btn" onclick="limpiarForm()">✖ Limpiar</button>
+            </div>
+        </form>
+    </div>
+    
+    <div class="list-card">
+        <div class="list-header">
+            <div class="search-box">
+                <span>🔍</span>
+                <input type="text" id="search-proveedores" placeholder="Buscar proveedor..." onkeyup="buscarProveedores()">
+            </div>
+            <button class="btn btn-primary" onclick="cargarProveedores()">🔄 Actualizar</button>
+        </div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Teléfono</th>
+                    <th>Email</th>
+                    <th>CUIT</th>
+                </tr>
+            </thead>
+            <tbody id="proveedores-table-body">
+                <tr><td colspan="4" class="loading">Cargando...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function cargarProveedores() {
+    try {
+        const res = await fetch('/api/proveedores?q=' + encodeURIComponent(document.getElementById('search-proveedores').value));
+        const proveedores = await res.json();
+        renderProveedores(proveedores);
+    } catch (error) {
+        showNotification('Error al cargar proveedores', 'error');
+    }
+}
+
+function renderProveedores(proveedores) {
+    const tbody = document.getElementById('proveedores-table-body');
+    tbody.innerHTML = '';
+    
+    if (proveedores.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="loading">Sin proveedores</td></tr>';
+        return;
+    }
+    
+    proveedores.forEach((p, i) => {
+        const tr = document.createElement('tr');
+        tr.className = i % 2 === 0 ? 'alt' : '';
+        tr.onclick = () => seleccionarProveedor(p);
+        tr.innerHTML = `
+            <td>${p.nombre}</td>
+            <td>${p.telefono || '-'}</td>
+            <td>${p.email || '-'}</td>
+            <td>${p.cuit || '-'}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function seleccionarProveedor(p) {
+    document.getElementById('prov-id').value = p.id;
+    document.getElementById('prov-nombre').value = p.nombre;
+    document.getElementById('prov-telefono').value = p.telefono || '';
+    document.getElementById('prov-email').value = p.email || '';
+    document.getElementById('prov-cuit').value = p.cuit || '';
+}
+
+function limpiarForm() {
+    document.getElementById('proveedor-form').reset();
+    document.getElementById('prov-id').value = '';
+}
+
+async function borrarProveedor() {
+    const id = document.getElementById('prov-id').value;
+    if (!id) {
+        showNotification('Seleccioná un proveedor', 'warning');
+        return;
+    }
+    if (!confirm('¿Borrar proveedor?')) return;
+    
+    try {
+        const res = await fetch(`/api/proveedores/${id}`, { method: 'DELETE' });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification('Proveedor eliminado', 'success');
+            limpiarForm();
+            cargarProveedores();
+        } else {
+            showNotification(result.error || 'Error al eliminar', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+}
+
+document.getElementById('proveedor-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const data = {
+        id: document.getElementById('prov-id').value || null,
+        nombre: document.getElementById('prov-nombre').value,
+        telefono: document.getElementById('prov-telefono').value,
+        email: document.getElementById('prov-email').value,
+        cuit: document.getElementById('prov-cuit').value
+    };
+    
+    if (!data.nombre) {
+        showNotification('Nombre obligatorio', 'warning');
+        return;
+    }
+    
+    try {
+        const res = await fetch('/api/proveedores', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification('Proveedor guardado', 'success');
+            limpiarForm();
+            cargarProveedores();
+        } else {
+            showNotification(result.error || 'Error al guardar', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+});
+
+function buscarProveedores() {
+    cargarProveedores();
+}
+
+cargarProveedores();
+</script>
+{% endblock %}

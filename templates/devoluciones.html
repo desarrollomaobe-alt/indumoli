@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}Devoluciones - IndumOli POS{% endblock %}
+
+{% block header_icon %}🔄{% endblock %}
+{% block header_title %}Devoluciones{% endblock %}
+
+{% block content %}
+<div class="content-grid">
+    <div class="form-card">
+        <h3>🔄 Registrar Devolución</h3>
+        <form id="devolucion-form">
+            <div class="form-group">
+                <label>Número de Venta # *</label>
+                <input type="number" id="dev-venta" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>Código/SKU del Producto *</label>
+                <input type="text" id="dev-codigo" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>Cantidad *</label>
+                <input type="number" id="dev-cantidad" class="form-control" value="1" min="1" required>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-warning">🔄 Procesar Devolución</button>
+                <button type="button" class="btn" onclick="limpiarForm()">✖ Limpiar</button>
+            </div>
+        </form>
+    </div>
+    
+    <div class="list-card">
+        <div class="list-header">
+            <h3>📋 Historial de Devoluciones</h3>
+            <button class="btn btn-primary" onclick="cargarDevoluciones()">🔄 Actualizar</button>
+        </div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Fecha</th>
+                    <th>Venta #</th>
+                    <th>Código</th>
+                    <th>Producto</th>
+                    <th>Cant</th>
+                    <th>Subtotal</th>
+                </tr>
+            </thead>
+            <tbody id="devoluciones-table-body">
+                <tr><td colspan="7" class="loading">Cargando...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function cargarDevoluciones() {
+    try {
+        const res = await fetch('/api/devoluciones');
+        const devoluciones = await res.json();
+        renderDevoluciones(devoluciones);
+    } catch (error) {
+        showNotification('Error al cargar devoluciones', 'error');
+    }
+}
+
+function renderDevoluciones(devoluciones) {
+    const tbody = document.getElementById('devoluciones-table-body');
+    tbody.innerHTML = '';
+    
+    if (devoluciones.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="loading">Sin devoluciones</td></tr>';
+        return;
+    }
+    
+    devoluciones.forEach((d, i) => {
+        const tr = document.createElement('tr');
+        tr.className = i % 2 === 0 ? 'alt' : '';
+        tr.innerHTML = `
+            <td>${d.id}</td>
+            <td>${formatDate(d.creado)}</td>
+            <td>${d.venta_id}</td>
+            <td>${d.codigo}</td>
+            <td>${d.nombre}</td>
+            <td>${d.cantidad}</td>
+            <td>${formatMoney(d.subtotal)}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function limpiarForm() {
+    document.getElementById('devolucion-form').reset();
+}
+
+document.getElementById('devolucion-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const data = {
+        venta_id: parseInt(document.getElementById('dev-venta').value),
+        codigo: document.getElementById('dev-codigo').value,
+        cantidad: parseInt(document.getElementById('dev-cantidad').value)
+    };
+    
+    if (!data.venta_id || !data.codigo || !data.cantidad) {
+        showNotification('Completá todos los campos', 'warning');
+        return;
+    }
+    
+    try {
+        const res = await fetch('/api/devoluciones', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification('Devolución registrada', 'success');
+            limpiarForm();
+            cargarDevoluciones();
+        } else {
+            showNotification(result.error || 'Error al registrar', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+});
+
+cargarDevoluciones();
+</script>
+{% endblock %}

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión — IndumOli POS</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        body { background: var(--bg-dark); }
+
+        .login-page {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Decorative circles */
+        .login-page::before,
+        .login-page::after {
+            content: '';
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        .login-page::before {
+            width: 500px; height: 500px;
+            background: radial-gradient(circle, rgba(79,70,229,.18) 0%, transparent 70%);
+            top: -120px; left: -120px;
+        }
+        .login-page::after {
+            width: 400px; height: 400px;
+            background: radial-gradient(circle, rgba(124,58,237,.14) 0%, transparent 70%);
+            bottom: -100px; right: -100px;
+        }
+
+        /* Floating module icons */
+        .floating-icons {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        .fi {
+            position: absolute;
+            font-size: 28px;
+            opacity: .08;
+            animation: floatUp linear infinite;
+        }
+        @keyframes floatUp {
+            0%   { transform: translateY(110vh) rotate(0deg); opacity: 0; }
+            10%  { opacity: .08; }
+            90%  { opacity: .08; }
+            100% { transform: translateY(-10vh) rotate(360deg); opacity: 0; }
+        }
+
+        .login-card {
+            background: rgba(255,255,255,.04);
+            backdrop-filter: blur(24px);
+            border: 1px solid rgba(255,255,255,.1);
+            border-radius: 24px;
+            padding: 44px 40px;
+            width: 100%;
+            max-width: 400px;
+            box-shadow: 0 30px 80px rgba(0,0,0,.4);
+            position: relative;
+            z-index: 1;
+            animation: cardIn .5s cubic-bezier(.34,1.56,.64,1);
+        }
+        @keyframes cardIn {
+            from { transform: translateY(30px) scale(.96); opacity: 0; }
+            to   { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        .login-logo {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+        .login-logo-icon {
+            width: 76px; height: 76px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            border-radius: 22px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 38px;
+            margin: 0 auto 16px;
+            box-shadow: 0 8px 28px rgba(79,70,229,.45);
+        }
+        .login-logo h1 { color: #fff; font-size: 22px; font-weight: 800; letter-spacing: -.3px; }
+        .login-logo p  { color: var(--primary-light); font-size: 13px; margin-top: 4px; }
+
+        .login-card .form-group label { color: rgba(255,255,255,.7); font-size: 12.5px; }
+
+        .login-card .form-control {
+            background: rgba(255,255,255,.07);
+            border-color: rgba(255,255,255,.12);
+            color: #fff;
+            height: 44px;
+            font-size: 14px;
+        }
+        .login-card .form-control::placeholder { color: rgba(255,255,255,.3); }
+        .login-card .form-control:focus {
+            background: rgba(255,255,255,.1);
+            border-color: var(--primary-light);
+            box-shadow: 0 0 0 3px rgba(129,140,248,.2);
+        }
+
+        .error-banner {
+            background: rgba(220,38,38,.2);
+            border: 1px solid rgba(220,38,38,.4);
+            color: #fca5a5;
+            padding: 11px 14px;
+            border-radius: 10px;
+            margin-bottom: 18px;
+            font-size: 13px;
+            display: flex; align-items: center; gap: 8px;
+        }
+
+        .btn-login {
+            width: 100%;
+            height: 46px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all .2s;
+            margin-top: 8px;
+            box-shadow: 0 4px 16px rgba(79,70,229,.4);
+        }
+        .btn-login:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(79,70,229,.5);
+        }
+        .btn-login:active { transform: scale(.98); }
+
+        .login-hint {
+            text-align: center;
+            color: rgba(255,255,255,.25);
+            font-size: 11.5px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+<div class="login-page">
+    <!-- Floating decorative icons -->
+    <div class="floating-icons">
+        <span class="fi" style="left:8%;animation-duration:14s;animation-delay:0s;">🛒</span>
+        <span class="fi" style="left:18%;animation-duration:18s;animation-delay:3s;">📦</span>
+        <span class="fi" style="left:32%;animation-duration:12s;animation-delay:7s;">💰</span>
+        <span class="fi" style="left:48%;animation-duration:20s;animation-delay:1s;">👥</span>
+        <span class="fi" style="left:62%;animation-duration:15s;animation-delay:5s;">📊</span>
+        <span class="fi" style="left:75%;animation-duration:17s;animation-delay:2s;">🏷️</span>
+        <span class="fi" style="left:88%;animation-duration:13s;animation-delay:9s;">💳</span>
+        <span class="fi" style="left:55%;animation-duration:22s;animation-delay:11s;">🏭</span>
+    </div>
+
+    <div class="login-card">
+        <div class="login-logo">
+            <div class="login-logo-icon">🛍</div>
+            <h1>IndumOli POS</h1>
+            <p>Sistema de Punto de Venta</p>
+        </div>
+
+        {% if error %}
+        <div class="error-banner">⚠️ {{ error }}</div>
+        {% endif %}
+
+        <form method="POST">
+            <div class="form-group">
+                <label>USUARIO</label>
+                <input class="form-control" type="text" name="usuario"
+                       required autofocus autocomplete="username" placeholder="Tu usuario">
+            </div>
+            <div class="form-group">
+                <label>CONTRASEÑA</label>
+                <input class="form-control" type="password" name="password"
+                       required autocomplete="current-password" placeholder="••••••••">
+            </div>
+            <button type="submit" class="btn-login">Iniciar sesión →</button>
+        </form>
+
+        <p class="login-hint">IndumOli POS v1.0 · Acceso restringido</p>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}Cierre de Caja - IndumOli POS{% endblock %}
+
+{% block header_icon %}🏦{% endblock %}
+{% block header_title %}Cierre de Caja{% endblock %}
+
+{% block content %}
+<div class="form-card" style="max-width: 800px; margin: 0 auto;">
+    <h3>🏦 Cierre de Caja del Día</h3>
+    
+    <div class="form-row" style="margin: 20px 0;">
+        <div class="form-group">
+            <label>Fecha:</label>
+            <input type="date" id="cierre-fecha" class="form-control">
+        </div>
+        <button class="btn btn-primary" onclick="calcularCierre()" style="margin-left: 16px; align-self: flex-end;">
+            🔄 Calcular Cierre
+        </button>
+        <button class="btn btn-warning" onclick="exportarCierre()" style="margin-left: 8px; align-self: flex-end;">
+            💾 Exportar TXT
+        </button>
+    </div>
+    
+    <div id="cierre-resumen" style="display: none;">
+        <pre id="cierre-texto" style="background: var(--bg-content); padding: 20px; border-radius: var(--radius-md); font-family: 'Courier New', monospace; white-space: pre-wrap; line-height: 1.6;"></pre>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('cierre-fecha').value = new Date().toISOString().split('T')[0];
+    calcularCierre();
+});
+
+async function calcularCierre() {
+    const fecha = document.getElementById('cierre-fecha').value;
+    
+    try {
+        const res = await fetch(`/api/cierre?fecha=${fecha}`);
+        const data = await res.json();
+        
+        let texto = `  CIERRE DE CAJA — ${fecha}\n`;
+        texto += '─'.repeat(50) + '\n\n';
+        
+        texto += `📦  VENTAS (${data.n_ventas} operaciones)\n`;
+        data.ventas_pago.forEach(([pago, monto]) => {
+            texto += `     ${pago.padEnd(22)} ${formatMoney(monto).padStart(14)}\n`;
+        });
+        texto += `     ${'SUBTOTAL VENTAS'.padEnd(22)} ${formatMoney(data.total_ventas).padStart(14)}\n\n`;
+        
+        texto += `💸  GASTOS\n`;
+        data.gastos_med.forEach(([medio, monto]) => {
+            texto += `     ${medio.padEnd(22)} ${formatMoney(monto).padStart(14)}\n`;
+        });
+        texto += `     ${'SUBTOTAL GASTOS'.padEnd(22)} ${formatMoney(data.total_gastos).padStart(14)}\n\n`;
+        
+        texto += `🔄  DEVOLUCIONES (${data.n_devs})\n`;
+        texto += `     ${'SUBTOTAL DEVOL.'.padEnd(22)} ${formatMoney(data.total_devs).padStart(14)}\n\n`;
+        
+        texto += '─'.repeat(50) + '\n';
+        texto += `  💰  NETO DEL DÍA          ${formatMoney(data.neto).padStart(14)}\n`;
+        
+        document.getElementById('cierre-texto').textContent = texto;
+        document.getElementById('cierre-resumen').style.display = 'block';
+    } catch (error) {
+        showNotification('Error al calcular cierre', 'error');
+    }
+}
+
+function exportarCierre() {
+    const fecha = document.getElementById('cierre-fecha').value;
+    const texto = document.getElementById('cierre-texto').textContent;
+    
+    const blob = new Blob([texto], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cierre_${fecha}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    
+    showNotification('Cierre exportado', 'success');
+}
+</script>
+{% endblock %}

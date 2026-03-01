@@ -1,0 +1,903 @@
+{% extends "base.html" %}
+{% block title %}Control de Stock — IndumOli POS{% endblock %}
+{% block header_icon %}📦{% endblock %}
+{% block header_title %}Control de Stock{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Tabs ──────────────────────────────────────────────────────────────────── */
+.stock-tabs { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+.stock-tab {
+    padding:9px 18px; background:var(--bg-card);
+    border:2px solid var(--border); border-radius:30px;
+    cursor:pointer; font-weight:600; font-size:13px;
+    font-family:inherit; transition:all .17s; color:var(--text-secondary);
+}
+.stock-tab:hover { border-color:var(--primary); color:var(--primary); }
+.stock-tab.active { background:var(--primary); color:white; border-color:var(--primary); box-shadow:0 4px 12px rgba(79,70,229,.3); }
+.stock-panel { display:none; }
+.stock-panel.active { display:block; }
+
+/* ── KPI row ───────────────────────────────────────────────────────────────── */
+.kpi-mini {
+    background:var(--bg-card); border-radius:var(--r-lg);
+    padding:14px 18px; box-shadow:var(--shadow);
+    display:flex; align-items:center; gap:14px;
+    position:relative; overflow:hidden;
+    transition:transform .2s, box-shadow .2s;
+    cursor:default;
+}
+.kpi-mini:hover { transform:translateY(-2px); box-shadow:var(--shadow-lg); }
+.kpi-mini::before {
+    content:''; position:absolute; left:0; top:0; bottom:0;
+    width:4px; background:var(--_c,var(--primary));
+    border-radius:var(--r-sm) 0 0 var(--r-sm);
+}
+.kpi-mini .icon {
+    width:42px; height:42px; border-radius:12px; flex-shrink:0;
+    background:color-mix(in srgb, var(--_c,var(--primary)) 12%, transparent);
+    display:flex; align-items:center; justify-content:center; font-size:20px;
+}
+.kpi-mini .val { font-size:22px; font-weight:800; color:var(--_c,var(--primary)); letter-spacing:-.4px; }
+.kpi-mini .lbl { font-size:11px; color:var(--text-muted); font-weight:500; margin-top:1px; }
+
+/* ── Filtros ───────────────────────────────────────────────────────────────── */
+.filter-bar {
+    background:var(--bg-card); border-radius:var(--r-lg);
+    padding:12px 16px; box-shadow:var(--shadow);
+    display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+    margin-bottom:14px;
+}
+.filter-pill {
+    padding:5px 14px; border-radius:20px; border:2px solid var(--border);
+    font-size:12.5px; font-weight:600; font-family:inherit; cursor:pointer;
+    transition:all .15s; background:transparent; color:var(--text-secondary);
+}
+.filter-pill:hover { border-color:var(--primary); color:var(--primary); }
+.filter-pill.on { border-color:var(--_c,var(--primary)); background:var(--_c,var(--primary)); color:#fff; }
+.filter-pill.critico { --_c:#dc2626; }
+.filter-pill.bajo    { --_c:#d97706; }
+.filter-pill.minimo  { --_c:#7c3aed; }
+.filter-pill.ok      { --_c:#16a34a; }
+
+/* ── Stock table extras ────────────────────────────────────────────────────── */
+.badge-abc {
+    display:inline-flex; align-items:center; justify-content:center;
+    width:22px; height:22px; border-radius:6px;
+    font-size:11px; font-weight:800; flex-shrink:0;
+}
+.badge-abc.A { background:#fef9c3; color:#92400e; }
+.badge-abc.B { background:#e0f2fe; color:#075985; }
+.badge-abc.C { background:#f1f5f9; color:#64748b; }
+
+.badge-estado {
+    display:inline-flex; align-items:center; gap:4px;
+    padding:3px 10px; border-radius:20px; font-size:11px; font-weight:700;
+}
+.badge-estado.critico { background:#fee2e2; color:#dc2626; }
+.badge-estado.bajo    { background:#fef3c7; color:#b45309; }
+.badge-estado.minimo  { background:#f3e8ff; color:#7c3aed; }
+.badge-estado.ok      { background:#dcfce7; color:#15803d; }
+
+.stock-bar-wrap { width:80px; }
+.stock-bar-bg { height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden; }
+.stock-bar-fill { height:100%; border-radius:3px; transition:width .4s; }
+
+/* ── Panel ajuste ──────────────────────────────────────────────────────────── */
+.ajuste-card {
+    background:var(--bg-card); border-radius:var(--r-lg);
+    padding:18px 20px; box-shadow:var(--shadow); margin-bottom:14px;
+}
+.ajuste-card h3 { font-size:14px; font-weight:700; margin-bottom:14px; color:var(--primary); }
+.tipo-selector { display:flex; gap:8px; margin-bottom:14px; }
+.tipo-btn {
+    flex:1; padding:12px 8px; border:2px solid var(--border);
+    border-radius:var(--r-md); font-family:inherit; font-size:13px;
+    font-weight:700; cursor:pointer; transition:all .17s;
+    background:var(--bg-content); color:var(--text-secondary);
+    text-align:center;
+}
+.tipo-btn:hover { border-color:var(--_c); color:var(--_c); }
+.tipo-btn.sel { border-color:var(--_c); background:var(--_c); color:#fff; }
+.tipo-btn.entrada { --_c:#16a34a; }
+.tipo-btn.salida  { --_c:#dc2626; }
+.tipo-btn.ajuste  { --_c:#7c3aed; }
+
+/* ── ABC chart ─────────────────────────────────────────────────────────────── */
+.abc-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-bottom:16px; }
+.abc-card {
+    border-radius:var(--r-lg); overflow:hidden; box-shadow:var(--shadow);
+}
+.abc-card-head {
+    padding:12px 16px; color:#fff; font-weight:700; font-size:13px;
+    display:flex; align-items:center; justify-content:space-between;
+}
+.abc-card-head .count { font-size:22px; font-weight:800; }
+.abc-card-body { background:var(--bg-card); padding:10px; max-height:200px; overflow-y:auto; }
+.abc-item { padding:6px 8px; border-radius:var(--r-sm); font-size:12px; display:flex; justify-content:space-between; gap:8px; }
+.abc-item:nth-child(even) { background:#f8fafc; }
+.abc-item .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.abc-item .pct { color:var(--text-muted); flex-shrink:0; font-weight:600; }
+
+/* ── Métodos info cards ────────────────────────────────────────────────────── */
+.metodos-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px; }
+.metodo-card {
+    background:var(--bg-card); border-radius:var(--r-lg);
+    padding:18px 20px; box-shadow:var(--shadow);
+    border-top:4px solid var(--_c,var(--primary));
+    transition:transform .2s, box-shadow .2s;
+}
+.metodo-card:hover { transform:translateY(-3px); box-shadow:var(--shadow-lg); }
+.metodo-icon { font-size:28px; margin-bottom:10px; }
+.metodo-title { font-size:14px; font-weight:800; color:var(--text-primary); margin-bottom:6px; }
+.metodo-tag {
+    display:inline-flex; padding:2px 10px; border-radius:20px;
+    font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.5px;
+    background:color-mix(in srgb, var(--_c,var(--primary)) 12%, transparent);
+    color:var(--_c,var(--primary)); margin-bottom:10px;
+}
+.metodo-desc { font-size:12.5px; color:var(--text-secondary); line-height:1.6; }
+.metodo-cuando { font-size:11.5px; color:var(--text-muted); margin-top:8px; font-style:italic; }
+
+/* ── Factores ──────────────────────────────────────────────────────────────── */
+.factores-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; margin-bottom:18px; }
+.factor-card {
+    background:var(--bg-card); border-radius:var(--r-lg);
+    padding:16px 18px; box-shadow:var(--shadow);
+    display:flex; gap:12px; align-items:flex-start;
+    transition:transform .18s;
+}
+.factor-card:hover { transform:translateY(-2px); box-shadow:var(--shadow-lg); }
+.factor-icon {
+    width:38px; height:38px; border-radius:10px; flex-shrink:0;
+    display:flex; align-items:center; justify-content:center; font-size:18px;
+}
+.factor-title { font-size:13px; font-weight:700; margin-bottom:4px; }
+.factor-desc  { font-size:12px; color:var(--text-secondary); line-height:1.5; }
+
+/* ── Historial chips ───────────────────────────────────────────────────────── */
+.chip-tipo {
+    display:inline-flex; align-items:center; gap:4px;
+    padding:3px 10px; border-radius:20px; font-size:11px; font-weight:700;
+}
+.chip-tipo.entrada   { background:#dcfce7; color:#15803d; }
+.chip-tipo.salida    { background:#fee2e2; color:#dc2626; }
+.chip-tipo.ajuste    { background:#f3e8ff; color:#7c3aed; }
+.chip-tipo.venta     { background:#fef3c7; color:#b45309; }
+.chip-tipo.devolucion{ background:#e0f2fe; color:#075985; }
+
+.delta-pos { color:var(--success); font-weight:700; }
+.delta-neg { color:var(--danger);  font-weight:700; }
+
+/* ── Producto selector ─────────────────────────────────────────────────────── */
+.prod-selected {
+    background:var(--primary-pale); border:2px solid var(--primary);
+    border-radius:var(--r-md); padding:12px 14px; margin-bottom:14px;
+    display:none;
+}
+.prod-selected.show { display:block; }
+.prod-sel-name { font-weight:700; font-size:14px; color:var(--primary); }
+.prod-sel-info { font-size:12px; color:var(--text-secondary); margin-top:2px; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- ── KPI Row ──────────────────────────────────────────────────────────────── -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:16px">
+    <div class="kpi-mini" style="--_c:#4f46e5">
+        <div class="icon">📦</div>
+        <div><div class="val" id="kpi-total">—</div><div class="lbl">Total productos</div></div>
+    </div>
+    <div class="kpi-mini" style="--_c:#0ea5e9">
+        <div class="icon">🔢</div>
+        <div><div class="val" id="kpi-uds">—</div><div class="lbl">Unidades en stock</div></div>
+    </div>
+    <div class="kpi-mini" style="--_c:#10b981">
+        <div class="icon">💰</div>
+        <div><div class="val" id="kpi-valor">—</div><div class="lbl">Valor del inventario</div></div>
+    </div>
+    <div class="kpi-mini" style="--_c:#dc2626">
+        <div class="icon">🔴</div>
+        <div><div class="val" id="kpi-sin-stock">—</div><div class="lbl">Sin stock</div></div>
+    </div>
+    <div class="kpi-mini" style="--_c:#d97706">
+        <div class="icon">⚠️</div>
+        <div><div class="val" id="kpi-stock-bajo">—</div><div class="lbl">Stock bajo (&lt;5)</div></div>
+    </div>
+    <div class="kpi-mini" style="--_c:#7c3aed">
+        <div class="icon">🔔</div>
+        <div><div class="val" id="kpi-bajo-minimo">—</div><div class="lbl">Bajo mínimo</div></div>
+    </div>
+</div>
+
+<!-- ── Tabs ─────────────────────────────────────────────────────────────────── -->
+<div class="stock-tabs">
+    <button class="stock-tab active" onclick="showPanel('inventario',this)">📋 Inventario</button>
+    <button class="stock-tab"        onclick="showPanel('movimientos',this)">🔄 Movimientos</button>
+    <button class="stock-tab"        onclick="showPanel('ajuste',this)">✏️ Ajustar Stock</button>
+    <button class="stock-tab"        onclick="showPanel('abc',this)">🏆 Análisis ABC</button>
+    <button class="stock-tab"        onclick="showPanel('metodos',this)">📚 Métodos & Guía</button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     PANEL 1 — Inventario
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div id="panel-inventario" class="stock-panel active">
+
+    <div class="filter-bar">
+        <div class="search-box" style="max-width:240px">
+            <span>🔍</span>
+            <input type="text" id="inv-q" placeholder="Buscar producto..." oninput="cargarInventario()">
+        </div>
+        <span style="font-size:12px;font-weight:600;color:var(--text-muted);margin-left:4px">Filtrar:</span>
+        <button class="filter-pill critico" id="fp-critico" onclick="toggleFiltro('critico')">🔴 Sin stock</button>
+        <button class="filter-pill bajo"    id="fp-bajo"    onclick="toggleFiltro('bajo')">⚠️ Stock bajo</button>
+        <button class="filter-pill minimo"  id="fp-minimo"  onclick="toggleFiltro('minimo')">🔔 Bajo mínimo</button>
+        <span style="margin-left:auto;font-size:12px;font-weight:600;color:var(--text-muted)">ABC:</span>
+        <button class="filter-pill" id="fp-A" style="--_c:#b45309" onclick="toggleABC('A')">🥇 A</button>
+        <button class="filter-pill" id="fp-B" style="--_c:#0369a1" onclick="toggleABC('B')">🥈 B</button>
+        <button class="filter-pill" id="fp-C" style="--_c:#64748b" onclick="toggleABC('C')">  C</button>
+        <button class="btn btn-ghost" style="height:34px;font-size:12px;margin-left:4px" onclick="resetFiltros()">✖ Limpiar</button>
+    </div>
+
+    <div class="list-card" style="padding:0;overflow:hidden">
+        <div style="overflow-x:auto">
+            <table class="data-table" id="inv-table">
+                <thead>
+                    <tr>
+                        <th>ABC</th>
+                        <th>Código</th>
+                        <th>Nombre</th>
+                        <th>Talle</th>
+                        <th>Color</th>
+                        <th>Precio</th>
+                        <th>Stock mín.</th>
+                        <th style="text-align:center">Stock</th>
+                        <th>Nivel</th>
+                        <th>Estado</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="inv-tbody">
+                    <tr><td colspan="11" class="loading">Cargando inventario...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;gap:8px">
+        <span id="inv-count" style="font-size:12px;color:var(--text-muted)"></span>
+        <div style="display:flex;gap:8px">
+            <a href="/api/export/stock/xlsx" class="btn btn-success" style="height:36px;font-size:12.5px">📊 Exportar Excel</a>
+            <a href="/api/export/productos/csv" class="btn btn-ghost" style="height:36px;font-size:12.5px">📄 CSV</a>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     PANEL 2 — Movimientos
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div id="panel-movimientos" class="stock-panel">
+    <div class="filter-bar">
+        <div class="search-box" style="max-width:220px">
+            <span>🔍</span>
+            <input type="text" id="mov-q" placeholder="Buscar..." oninput="cargarMovimientos()">
+        </div>
+        <select id="mov-tipo" class="form-control" style="width:140px;height:34px" onchange="cargarMovimientos()">
+            <option value="">Todos los tipos</option>
+            <option value="entrada">Entradas</option>
+            <option value="salida">Salidas</option>
+            <option value="ajuste">Ajustes</option>
+            <option value="venta">Ventas</option>
+            <option value="devolucion">Devoluciones</option>
+        </select>
+        <button class="btn btn-primary" style="height:34px;font-size:12.5px" onclick="cargarMovimientos()">🔄 Actualizar</button>
+    </div>
+
+    <div class="list-card" style="padding:0;overflow:hidden">
+        <div style="overflow-x:auto">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Fecha / Hora</th>
+                        <th>Código</th>
+                        <th>Producto</th>
+                        <th>Tipo</th>
+                        <th style="text-align:center">Antes</th>
+                        <th style="text-align:center">Δ</th>
+                        <th style="text-align:center">Después</th>
+                        <th>Concepto</th>
+                        <th>Usuario</th>
+                    </tr>
+                </thead>
+                <tbody id="mov-tbody">
+                    <tr><td colspan="10" class="loading">Cargando movimientos...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     PANEL 3 — Ajustar Stock
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div id="panel-ajuste" class="stock-panel">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start">
+
+        <!-- Formulario de ajuste -->
+        <div class="ajuste-card">
+            <h3>✏️ Registrar Movimiento</h3>
+
+            <div class="form-group">
+                <label>Buscar producto</label>
+                <div style="position:relative">
+                    <input type="text" id="aj-buscar" class="form-control"
+                           placeholder="Código o nombre..." oninput="buscarParaAjuste()"
+                           autocomplete="off">
+                    <div id="aj-popup" class="search-popup" style="display:none;top:42px;left:0"></div>
+                </div>
+            </div>
+
+            <!-- Producto seleccionado -->
+            <div class="prod-selected" id="aj-prod-info">
+                <div class="prod-sel-name" id="aj-prod-nombre"></div>
+                <div class="prod-sel-info" id="aj-prod-detalle"></div>
+            </div>
+            <input type="hidden" id="aj-codigo">
+
+            <!-- Tipo de movimiento -->
+            <div class="form-group">
+                <label>Tipo de movimiento</label>
+                <div class="tipo-selector">
+                    <button class="tipo-btn entrada sel" data-tipo="entrada" onclick="selTipo(this)">
+                        ➕ Entrada
+                    </button>
+                    <button class="tipo-btn salida" data-tipo="salida" onclick="selTipo(this)">
+                        ➖ Salida
+                    </button>
+                    <button class="tipo-btn ajuste" data-tipo="ajuste" onclick="selTipo(this)">
+                        ⚙️ Ajuste
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cantidad / Absoluto -->
+            <div id="aj-cantidad-row" class="form-group">
+                <label>Cantidad <span id="aj-cant-hint" style="font-weight:400;color:var(--text-muted)">(unidades a agregar)</span></label>
+                <input type="number" id="aj-cantidad" class="form-control" value="1" min="1">
+            </div>
+            <div id="aj-absoluto-row" class="form-group" style="display:none">
+                <label>Nuevo stock total (ajuste a valor exacto)</label>
+                <input type="number" id="aj-absoluto" class="form-control" value="0" min="0">
+            </div>
+
+            <div class="form-group">
+                <label>Concepto / Nota</label>
+                <input type="text" id="aj-concepto" class="form-control" placeholder="Ej: Compra factura #123, Error de conteo...">
+            </div>
+
+            <!-- Stock mínimo inline -->
+            <div class="form-group" style="background:#f8faff;padding:10px 12px;border-radius:var(--r-sm);border:1px solid var(--border)">
+                <label style="color:var(--primary)">🔔 Stock mínimo del producto</label>
+                <div style="display:flex;gap:8px;align-items:center">
+                    <input type="number" id="aj-minimo" class="form-control" value="0" min="0" style="width:100px">
+                    <button class="btn btn-ghost" style="height:38px;font-size:12.5px" onclick="guardarMinimo()">Guardar mín.</button>
+                </div>
+                <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Se genera alerta cuando el stock ≤ este valor</div>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn btn-primary" onclick="registrarMovimiento()">💾 Registrar</button>
+                <button class="btn btn-ghost"   onclick="limpiarAjuste()">✖ Limpiar</button>
+            </div>
+        </div>
+
+        <!-- Alertas de stock lateral -->
+        <div>
+            <div class="ajuste-card">
+                <h3>🔔 Alertas Activas</h3>
+                <div id="alertas-body" style="max-height:400px;overflow-y:auto">
+                    <div class="loading" style="text-align:center;padding:20px">Cargando...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     PANEL 4 — Análisis ABC
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div id="panel-abc" class="stock-panel">
+
+    <div style="background:var(--bg-card);border-radius:var(--r-lg);padding:14px 18px;box-shadow:var(--shadow);margin-bottom:14px">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+            <div style="font-size:22px">📊</div>
+            <div>
+                <div style="font-size:14px;font-weight:700">¿Qué es el Análisis ABC?</div>
+                <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px">
+                    Clasifica tus productos según su contribución a las ventas totales, para concentrar esfuerzos donde más impactan.
+                </div>
+            </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+            <div style="background:#fef9c3;border-radius:var(--r-sm);padding:10px 12px;border-left:4px solid #b45309">
+                <div style="font-size:16px;font-weight:800;color:#92400e">A — 80% ventas</div>
+                <div style="font-size:12px;color:#78350f;margin-top:2px">Son pocos pero generan casi todo el ingreso. Máximo control, reposición frecuente.</div>
+            </div>
+            <div style="background:#e0f2fe;border-radius:var(--r-sm);padding:10px 12px;border-left:4px solid #0369a1">
+                <div style="font-size:16px;font-weight:800;color:#075985">B — 15% ventas</div>
+                <div style="font-size:12px;color:#0c4a6e;margin-top:2px">Productos medianos. Control periódico, stock moderado.</div>
+            </div>
+            <div style="background:#f1f5f9;border-radius:var(--r-sm);padding:10px 12px;border-left:4px solid #64748b">
+                <div style="font-size:16px;font-weight:800;color:#475569">C — 5% ventas</div>
+                <div style="font-size:12px;color:#64748b;margin-top:2px">Alta cantidad, bajo impacto. Control mínimo, revisar si conviene mantenerlos.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="abc-row" id="abc-cards">
+        <div class="abc-card" style="opacity:.4"><div class="abc-card-head" style="background:#b45309">Cargando A... <span class="count">—</span></div></div>
+        <div class="abc-card" style="opacity:.4"><div class="abc-card-head" style="background:#0369a1">Cargando B... <span class="count">—</span></div></div>
+        <div class="abc-card" style="opacity:.4"><div class="abc-card-head" style="background:#64748b">Cargando C... <span class="count">—</span></div></div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div style="background:var(--bg-card);border-radius:var(--r-lg);padding:16px;box-shadow:var(--shadow)">
+            <div style="font-size:13px;font-weight:700;margin-bottom:10px">Distribución por categoría</div>
+            <canvas id="chart-abc-pie" style="height:220px"></canvas>
+        </div>
+        <div style="background:var(--bg-card);border-radius:var(--r-lg);padding:16px;box-shadow:var(--shadow)">
+            <div style="font-size:13px;font-weight:700;margin-bottom:10px">Top 10 productos por ventas</div>
+            <canvas id="chart-abc-bar" style="height:220px"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     PANEL 5 — Métodos & Guía
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div id="panel-metodos" class="stock-panel">
+
+    <!-- Factores a considerar -->
+    <div style="font-size:15px;font-weight:800;color:var(--text-primary);margin-bottom:12px;display:flex;align-items:center;gap:8px">
+        <span>⚙️</span> Factores Clave para un Buen Control de Stock
+    </div>
+    <div class="factores-grid" style="margin-bottom:24px">
+        <div class="factor-card">
+            <div class="factor-icon" style="background:#ede9fe">🤖</div>
+            <div>
+                <div class="factor-title">Automatización</div>
+                <div class="factor-desc">El software especializado automatiza entradas/salidas y genera alertas de stock crítico sin intervención manual.</div>
+            </div>
+        </div>
+        <div class="factor-card">
+            <div class="factor-icon" style="background:#fef3c7">🔍</div>
+            <div>
+                <div class="factor-title">Trazabilidad</div>
+                <div class="factor-desc">Fundamental para productos con lotes o fechas de vencimiento. Permite rastrear el recorrido de cada unidad.</div>
+            </div>
+        </div>
+        <div class="factor-card">
+            <div class="factor-icon" style="background:#dcfce7">🔗</div>
+            <div>
+                <div class="factor-title">Integración</div>
+                <div class="factor-desc">El sistema de stock conectado con ventas y facturación actualiza el inventario en tiempo real sin doble carga.</div>
+            </div>
+        </div>
+        <div class="factor-card">
+            <div class="factor-icon" style="background:#e0f2fe">📈</div>
+            <div>
+                <div class="factor-title">Escalabilidad</div>
+                <div class="factor-desc">El sistema debe crecer con el negocio: más productos, sucursales, usuarios y volumen sin perder rendimiento.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Métodos de control -->
+    <div style="font-size:15px;font-weight:800;color:var(--text-primary);margin-bottom:12px;display:flex;align-items:center;gap:8px">
+        <span>📚</span> Métodos de Control de Inventario
+    </div>
+    <div class="metodos-grid">
+
+        <div class="metodo-card" style="--_c:#b45309">
+            <div class="metodo-icon">🏆</div>
+            <div class="metodo-title">Análisis ABC</div>
+            <div class="metodo-tag">Priorización</div>
+            <div class="metodo-desc">Clasifica los productos por importancia según su volumen de ventas. El 20% de los productos (A) generan el 80% de los ingresos — concentrá el control ahí.</div>
+            <div class="metodo-cuando">✅ Disponible en la pestaña "Análisis ABC"</div>
+        </div>
+
+        <div class="metodo-card" style="--_c:#0369a1">
+            <div class="metodo-icon">⏩</div>
+            <div class="metodo-title">PEPS / FIFO</div>
+            <div class="metodo-tag">Rotación de stock</div>
+            <div class="metodo-desc">Primero en entrar, primero en salir. Las unidades más antiguas se venden primero. Ideal para productos con fecha de vencimiento o que se desactualizan.</div>
+            <div class="metodo-cuando">💡 Imprescindible en indumentaria de temporada</div>
+        </div>
+
+        <div class="metodo-card" style="--_c:#7c3aed">
+            <div class="metodo-icon">⏪</div>
+            <div class="metodo-title">UEPS / LIFO</div>
+            <div class="metodo-tag">Valuación</div>
+            <div class="metodo-desc">Último en entrar, primero en salir. Vende primero lo que llegó último. Útil en contextos de inflación ya que el costo registrado es el más reciente.</div>
+            <div class="metodo-cuando">💡 Útil para valuar stock en períodos inflacionarios</div>
+        </div>
+
+        <div class="metodo-card" style="--_c:#0891b2">
+            <div class="metodo-icon">🔄</div>
+            <div class="metodo-title">Conteo Cíclico</div>
+            <div class="metodo-tag">Auditoría continua</div>
+            <div class="metodo-desc">En lugar de un gran inventario anual, se hacen conteos pequeños y frecuentes de diferentes secciones. Mantiene el stock actualizado con menor esfuerzo.</div>
+            <div class="metodo-cuando">💡 Usá los filtros ABC para contar primero los productos A</div>
+        </div>
+
+        <div class="metodo-card" style="--_c:#7c3aed">
+            <div class="metodo-icon">🛡️</div>
+            <div class="metodo-title">Stock de Seguridad</div>
+            <div class="metodo-tag">Prevención de rupturas</div>
+            <div class="metodo-desc">Define un nivel mínimo de stock para cada producto. Cuando se llega a ese nivel, el sistema genera una alerta para reponer antes de quedar sin stock.</div>
+            <div class="metodo-cuando">✅ Configurá el mínimo en la pestaña "Ajustar Stock"</div>
+        </div>
+
+        <div class="metodo-card" style="--_c:#16a34a">
+            <div class="metodo-icon">⚡</div>
+            <div class="metodo-title">Just in Time (JIT)</div>
+            <div class="metodo-tag">Eficiencia</div>
+            <div class="metodo-desc">Recibir mercancía justo cuando se necesita. Minimiza costos de almacenamiento y evita stock muerto, pero requiere proveedores confiables y rápidos.</div>
+            <div class="metodo-cuando">💡 Ideal para artículos de alta rotación con proveedor frecuente</div>
+        </div>
+
+    </div>
+
+    <!-- Buenas prácticas -->
+    <div style="background:linear-gradient(135deg,rgba(79,70,229,.06),rgba(79,70,229,.02));border:1px solid rgba(79,70,229,.2);border-radius:var(--r-lg);padding:18px 20px;margin-top:4px">
+        <div style="font-size:13.5px;font-weight:800;color:var(--primary);margin-bottom:12px">✅ Buenas prácticas recomendadas</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px">
+            <div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--text-secondary)"><span>📌</span>Revisá las alertas de stock todos los días antes de abrir.</div>
+            <div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--text-secondary)"><span>📌</span>Configurá el stock mínimo de los productos A primero.</div>
+            <div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--text-secondary)"><span>📌</span>Registrá cada entrada/salida con un concepto claro para facilitar auditorías.</div>
+            <div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--text-secondary)"><span>📌</span>Hacé un conteo físico mensual de los productos A para cruzar con el sistema.</div>
+            <div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--text-secondary)"><span>📌</span>Usá el historial de movimientos para detectar diferencias entre ventas y stock.</div>
+            <div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--text-secondary)"><span>📌</span>Exportá el inventario mensualmente como respaldo y para análisis externo.</div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+// ── Estado ──────────────────────────────────────────────────────────────────
+let _filtroAlerta = '';
+let _filtroABC    = '';
+let _ajusteTipo   = 'entrada';
+let _abcCharts    = {};
+
+// ── Navegación ───────────────────────────────────────────────────────────────
+function showPanel(id, btn) {
+    document.querySelectorAll('.stock-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.stock-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('panel-' + id).classList.add('active');
+    if (id === 'abc')         cargarABC();
+    if (id === 'movimientos') cargarMovimientos();
+    if (id === 'ajuste')      cargarAlertas();
+}
+
+// ── KPIs ─────────────────────────────────────────────────────────────────────
+async function cargarKPIs() {
+    const d = await apiRequest('/api/stock/dashboard');
+    document.getElementById('kpi-total').textContent      = d.total_productos;
+    document.getElementById('kpi-uds').textContent        = d.unidades_totales.toLocaleString('es-AR');
+    document.getElementById('kpi-valor').textContent      = formatMoney(d.valor_total);
+    document.getElementById('kpi-sin-stock').textContent  = d.sin_stock;
+    document.getElementById('kpi-stock-bajo').textContent = d.stock_bajo;
+    document.getElementById('kpi-bajo-minimo').textContent= d.bajo_minimo;
+}
+
+// ── Inventario ────────────────────────────────────────────────────────────────
+async function cargarInventario() {
+    const q = document.getElementById('inv-q').value;
+    const url = `/api/stock/listado?q=${encodeURIComponent(q)}&alerta=${_filtroAlerta}&abc=${_filtroABC}`;
+    const rows = await apiRequest(url);
+    const tbody = document.getElementById('inv-tbody');
+
+    if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="11" class="loading">Sin resultados</td></tr>';
+        document.getElementById('inv-count').textContent = '0 productos';
+        return;
+    }
+
+    document.getElementById('inv-count').textContent = `${rows.length} producto${rows.length!==1?'s':''}`;
+
+    tbody.innerHTML = rows.map((r, i) => {
+        const pct  = r.stock_minimo ? Math.min(100, Math.round(r.stock / r.stock_minimo * 100)) : (r.stock > 0 ? 100 : 0);
+        const barColor = r.estado === 'critico' ? '#dc2626'
+                       : r.estado === 'minimo'  ? '#7c3aed'
+                       : r.estado === 'bajo'    ? '#d97706' : '#16a34a';
+        const estadoBadge = {
+            critico: '<span class="badge-estado critico">🔴 Sin stock</span>',
+            bajo:    '<span class="badge-estado bajo">⚠️ Bajo</span>',
+            minimo:  '<span class="badge-estado minimo">🔔 Bajo mínimo</span>',
+            ok:      '<span class="badge-estado ok">✅ OK</span>'
+        }[r.estado] || '';
+
+        return `<tr class="${i%2?'':'alt'}" onclick="irAjuste('${r.codigo}')">
+            <td style="text-align:center"><span class="badge-abc ${r.abc}">${r.abc}</span></td>
+            <td style="font-size:12px;color:var(--text-muted)">${r.codigo}</td>
+            <td><strong>${r.nombre}</strong></td>
+            <td style="font-size:12px">${r.talle||'—'}</td>
+            <td style="font-size:12px">${r.color||'—'}</td>
+            <td>${formatMoney(r.precio1)}</td>
+            <td style="text-align:center;font-size:12px;color:var(--text-muted)">${r.stock_minimo||'—'}</td>
+            <td style="text-align:center;font-weight:800;color:${r.stock===0?'var(--danger)':r.stock<5?'var(--warning)':'var(--text-primary)'}">${r.stock}</td>
+            <td>
+                <div class="stock-bar-wrap">
+                    <div class="stock-bar-bg">
+                        <div class="stock-bar-fill" style="width:${pct}%;background:${barColor}"></div>
+                    </div>
+                </div>
+            </td>
+            <td>${estadoBadge}</td>
+            <td><button class="btn btn-ghost" style="height:28px;font-size:11px;padding:0 10px"
+                onclick="event.stopPropagation();irAjuste('${r.codigo}')">✏️</button></td>
+        </tr>`;
+    }).join('');
+}
+
+function toggleFiltro(tipo) {
+    const btn = document.getElementById('fp-' + tipo);
+    _filtroAlerta = _filtroAlerta === tipo ? '' : tipo;
+    ['critico','bajo','minimo'].forEach(t => document.getElementById('fp-'+t).classList.remove('on'));
+    if (_filtroAlerta) btn.classList.add('on');
+    cargarInventario();
+}
+function toggleABC(cat) {
+    _filtroABC = _filtroABC === cat ? '' : cat;
+    ['A','B','C'].forEach(c => document.getElementById('fp-'+c).classList.remove('on'));
+    if (_filtroABC) document.getElementById('fp-'+_filtroABC).classList.add('on');
+    cargarInventario();
+}
+function resetFiltros() {
+    _filtroAlerta = ''; _filtroABC = '';
+    document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('on'));
+    document.getElementById('inv-q').value = '';
+    cargarInventario();
+}
+
+// ── Movimientos ───────────────────────────────────────────────────────────────
+async function cargarMovimientos() {
+    const q    = document.getElementById('mov-q').value;
+    const tipo = document.getElementById('mov-tipo').value;
+    const rows = await apiRequest(`/api/stock/movimientos?q=${encodeURIComponent(q)}&tipo=${tipo}&limit=200`);
+    const tbody = document.getElementById('mov-tbody');
+
+    if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="10" class="loading">Sin movimientos registrados</td></tr>';
+        return;
+    }
+    tbody.innerHTML = rows.map((r, i) => {
+        const delta  = r.cantidad;
+        const chip   = `<span class="chip-tipo ${r.tipo}">${{entrada:'➕ Entrada',salida:'➖ Salida',ajuste:'⚙️ Ajuste',venta:'🛒 Venta',devolucion:'↩️ Dev.'}[r.tipo]||r.tipo}</span>`;
+        const deltaHtml = delta >= 0
+            ? `<span class="delta-pos">+${delta}</span>`
+            : `<span class="delta-neg">${delta}</span>`;
+        const fecha = r.creado ? r.creado.replace('T',' ').substring(0,16) : '—';
+        return `<tr class="${i%2?'':'alt'}">
+            <td style="font-size:12px;color:var(--text-muted)">#${r.id}</td>
+            <td style="font-size:12px;white-space:nowrap">${fecha}</td>
+            <td style="font-size:12px;color:var(--text-muted)">${r.codigo}</td>
+            <td>${r.nombre}</td>
+            <td>${chip}</td>
+            <td style="text-align:center;color:var(--text-muted)">${r.stock_antes}</td>
+            <td style="text-align:center">${deltaHtml}</td>
+            <td style="text-align:center;font-weight:700">${r.stock_despues}</td>
+            <td style="font-size:12px;color:var(--text-secondary)">${r.concepto||'—'}</td>
+            <td style="font-size:11px;color:var(--text-muted)">${r.usuario||'—'}</td>
+        </tr>`;
+    }).join('');
+}
+
+// ── Ajuste de stock ──────────────────────────────────────────────────────────
+let _prodCache = [];
+
+async function buscarParaAjuste() {
+    const q = document.getElementById('aj-buscar').value.trim();
+    const popup = document.getElementById('aj-popup');
+    if (q.length < 2) { popup.style.display='none'; return; }
+    _prodCache = await apiRequest(`/api/productos?q=${encodeURIComponent(q)}`);
+    if (!_prodCache.length) { popup.style.display='none'; return; }
+    popup.innerHTML = '<div class="popup-content">' +
+        _prodCache.slice(0,8).map(p =>
+            `<div class="popup-item" onclick="selProdAjuste('${p.codigo}')">
+                <strong>${p.codigo}</strong> · ${p.nombre}
+                <span style="float:right;font-size:12px;color:var(--text-muted)">Stock: ${p.stock}</span>
+            </div>`
+        ).join('') + '</div>';
+    popup.style.display = 'block';
+}
+
+function selProdAjuste(codigo) {
+    const p = _prodCache.find(x => x.codigo === codigo);
+    if (!p) return;
+    document.getElementById('aj-codigo').value   = p.codigo;
+    document.getElementById('aj-buscar').value   = `${p.codigo} — ${p.nombre}`;
+    document.getElementById('aj-popup').style.display = 'none';
+    document.getElementById('aj-absoluto').value = p.stock;
+    document.getElementById('aj-minimo').value   = p.stock_minimo || 0;
+    const info = document.getElementById('aj-prod-info');
+    document.getElementById('aj-prod-nombre').textContent  = p.nombre;
+    document.getElementById('aj-prod-detalle').textContent =
+        `Cód: ${p.codigo}  ·  Stock actual: ${p.stock}  ·  Precio: ${formatMoney(p.precio1)}`;
+    info.classList.add('show');
+}
+
+function selTipo(btn) {
+    document.querySelectorAll('.tipo-btn').forEach(b => b.classList.remove('sel'));
+    btn.classList.add('sel');
+    _ajusteTipo = btn.dataset.tipo;
+    const hints = {entrada:'(unidades a agregar)',salida:'(unidades a quitar)',ajuste:'(unidades a agregar/quitar)'};
+    document.getElementById('aj-cant-hint').textContent = hints[_ajusteTipo];
+    document.getElementById('aj-cantidad-row').style.display = _ajusteTipo === 'ajuste' ? 'none' : '';
+    document.getElementById('aj-absoluto-row').style.display = _ajusteTipo === 'ajuste' ? '' : 'none';
+}
+
+async function registrarMovimiento() {
+    const codigo = document.getElementById('aj-codigo').value;
+    if (!codigo) { showNotification('Seleccioná un producto','warning'); return; }
+    const absoluto = _ajusteTipo === 'ajuste';
+    const cantidad = absoluto
+        ? parseInt(document.getElementById('aj-absoluto').value) || 0
+        : parseInt(document.getElementById('aj-cantidad').value) || 1;
+    const concepto = document.getElementById('aj-concepto').value;
+    const res = await apiRequest('/api/stock/ajuste','POST',{
+        codigo, tipo: _ajusteTipo, cantidad, concepto, absoluto
+    });
+    if (res.success) {
+        showNotification(`✅ Stock actualizado → ${res.stock_nuevo} uds.`, 'success');
+        limpiarAjuste();
+        cargarKPIs();
+        cargarAlertas();
+        if (document.getElementById('panel-inventario').classList.contains('active')) cargarInventario();
+    }
+}
+
+async function guardarMinimo() {
+    const codigo = document.getElementById('aj-codigo').value;
+    if (!codigo) { showNotification('Seleccioná un producto','warning'); return; }
+    const minimo = parseInt(document.getElementById('aj-minimo').value) || 0;
+    await apiRequest('/api/stock/minimo','POST',{codigo, stock_minimo: minimo});
+    showNotification(`🔔 Stock mínimo configurado: ${minimo} uds.`, 'success');
+    cargarKPIs();
+}
+
+function limpiarAjuste() {
+    document.getElementById('aj-buscar').value = '';
+    document.getElementById('aj-codigo').value = '';
+    document.getElementById('aj-concepto').value = '';
+    document.getElementById('aj-cantidad').value = 1;
+    document.getElementById('aj-absoluto').value = 0;
+    document.getElementById('aj-minimo').value = 0;
+    document.getElementById('aj-prod-info').classList.remove('show');
+}
+
+async function cargarAlertas() {
+    const alertas = await apiRequest('/api/stock/alertas');
+    const body = document.getElementById('alertas-body');
+    if (!alertas.length) {
+        body.innerHTML = '<div style="text-align:center;padding:24px;color:var(--success)">✅ Sin alertas activas</div>';
+        return;
+    }
+    const niveles = { critico: ['🔴', 'Sin stock',    '#fee2e2','#dc2626'],
+                      minimo:  ['🔔', 'Bajo mínimo',  '#f3e8ff','#7c3aed'],
+                      bajo:    ['⚠️', 'Stock bajo',   '#fef3c7','#b45309'] };
+    body.innerHTML = alertas.map(a => {
+        const [ico, label, bg, col] = niveles[a.nivel] || ['⚠️','','',' '];
+        return `<div style="background:${bg};border-radius:var(--r-sm);padding:9px 12px;margin-bottom:6px;cursor:pointer"
+                     onclick="selProdAjusteNombre('${a.codigo}','${a.nombre.replace(/'/g,"\\'")}',${a.stock},${a.stock_minimo||0},${a.precio1||0})">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+                <span style="font-weight:700;font-size:13px">${ico} ${a.nombre}</span>
+                <span style="font-weight:800;color:${col};font-size:13px">${a.stock} uds.</span>
+            </div>
+            <div style="font-size:11px;color:${col};margin-top:2px">${label} · Cód: ${a.codigo}${a.stock_minimo?' · Mín: '+a.stock_minimo:''}</div>
+        </div>`;
+    }).join('');
+}
+
+function selProdAjusteNombre(codigo, nombre, stock, minimo, precio) {
+    _prodCache = [{codigo, nombre, stock, stock_minimo: minimo, precio1: precio}];
+    selProdAjuste(codigo);
+    showPanel('ajuste', document.querySelector('[onclick*="ajuste"]'));
+}
+
+function irAjuste(codigo) {
+    apiRequest(`/api/productos?q=${encodeURIComponent(codigo)}`).then(rows => {
+        if (!rows.length) return;
+        _prodCache = rows;
+        selProdAjuste(codigo);
+        document.querySelector('.stock-tabs').querySelectorAll('.stock-tab')[2].click();
+    });
+}
+
+// ── Análisis ABC ──────────────────────────────────────────────────────────────
+async function cargarABC() {
+    const data = await apiRequest('/api/stock/abc');
+
+    // Cards
+    const configs = [
+        {cat:'A', bg:'#b45309', label:'A — Alto valor (80% ventas)'},
+        {cat:'B', bg:'#0369a1', label:'B — Valor medio (15% ventas)'},
+        {cat:'C', bg:'#64748b', label:'C — Bajo valor (5% ventas)'}
+    ];
+    document.getElementById('abc-cards').innerHTML = configs.map(({cat,bg,label}) => {
+        const items = data[cat] || [];
+        return `<div class="abc-card">
+            <div class="abc-card-head" style="background:${bg}">
+                <span>${label}</span>
+                <span class="count">${items.length}</span>
+            </div>
+            <div class="abc-card-body">
+                ${items.length
+                    ? items.map(r => `<div class="abc-item">
+                        <span class="nm">${r.nombre}</span>
+                        <span class="pct">${r.pct}%</span>
+                      </div>`).join('')
+                    : '<div class="loading" style="padding:12px">Sin datos</div>'}
+            </div>
+        </div>`;
+    }).join('');
+
+    // Pie chart
+    const ctxPie = document.getElementById('chart-abc-pie').getContext('2d');
+    if (_abcCharts.pie) _abcCharts.pie.destroy();
+    _abcCharts.pie = new Chart(ctxPie, {
+        type: 'doughnut',
+        data: {
+            labels: ['A (80% ventas)', 'B (15% ventas)', 'C (5% ventas)'],
+            datasets: [{
+                data: [data.A.length, data.B.length, data.C.length],
+                backgroundColor: ['#b45309','#0369a1','#94a3b8'],
+                hoverOffset: 6
+            }]
+        },
+        options: { responsive:true, maintainAspectRatio:false,
+                   plugins:{legend:{position:'bottom',labels:{font:{size:12}}}} }
+    });
+
+    // Bar chart — top 10
+    const top10 = [...data.A,...data.B,...data.C].slice(0,10);
+    const ctxBar = document.getElementById('chart-abc-bar').getContext('2d');
+    if (_abcCharts.bar) _abcCharts.bar.destroy();
+    _abcCharts.bar = new Chart(ctxBar, {
+        type: 'bar', indexAxis: 'y',
+        data: {
+            labels: top10.map(r => r.nombre.substring(0,20)),
+            datasets: [{
+                label: '$ Ventas',
+                data: top10.map(r => r.total_vendido),
+                backgroundColor: top10.map(r => r.categoria==='A'?'#b45309':r.categoria==='B'?'#0369a1':'#94a3b8'),
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive:true, maintainAspectRatio:false,
+            plugins:{legend:{display:false}},
+            scales:{x:{beginAtZero:true,ticks:{callback:v=>'$'+v.toLocaleString('es-AR')}}}
+        }
+    });
+}
+
+// ── Cerrar popup al hacer click fuera ────────────────────────────────────────
+document.addEventListener('click', e => {
+    if (!e.target.closest('#aj-popup') && !e.target.closest('#aj-buscar'))
+        document.getElementById('aj-popup').style.display = 'none';
+});
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+cargarKPIs();
+cargarInventario();
+</script>
+{% endblock %}

@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+
+{% block title %}Configuración - IndumOli POS{% endblock %}
+
+{% block header_icon %}⚙{% endblock %}
+{% block header_title %}Configuración{% endblock %}
+
+{% block content %}
+<div class="content-grid">
+    <div class="form-card" style="grid-column: 1 / -1;">
+        <h3>⚙ Preferencias del Sistema</h3>
+        <form id="config-form">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Tema</label>
+                    <select id="config-tema" class="form-control">
+                        <option value="claro">Claro</option>
+                        <option value="oscuro">Oscuro</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Moneda</label>
+                    <select id="config-moneda" class="form-control">
+                        <option value="ARS">ARS ($)</option>
+                        <option value="USD">USD ($)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Recargo Crédito (%)</label>
+                    <input type="number" id="config-rec-cred" class="form-control" step="0.1" value="0">
+                </div>
+                <div class="form-group">
+                    <label>Recargo Débito (%)</label>
+                    <input type="number" id="config-rec-deb" class="form-control" step="0.1" value="0">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Auto SKU/Código</label>
+                    <select id="config-auto-sku" class="form-control">
+                        <option value="1">Sí</option>
+                        <option value="0">No</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Prefijo SKU</label>
+                    <input type="text" id="config-sku-pref" class="form-control" value="IND">
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">💾 Guardar Configuración</button>
+            </div>
+        </form>
+    </div>
+    
+    <div class="form-card">
+        <h3>💾 Backup de Datos</h3>
+        <p class="text-muted" style="margin-bottom: 16px;">
+            Creá una copia de seguridad de tu base de datos o restaurá desde un backup existente.
+        </p>
+        <button class="btn btn-success" onclick="crearBackup()" style="width: 100%; margin-bottom: 12px;">
+            📥 Crear Backup
+        </button>
+        <button class="btn btn-warning" onclick="restaurarBackup()" style="width: 100%;">
+            📤 Restaurar Backup
+        </button>
+    </div>
+    
+    <div class="form-card">
+        <h3>📁 Datos del Sistema</h3>
+        <p class="text-muted" style="margin-bottom: 16px;">
+            Información sobre la base de datos y ubicación de archivos.
+        </p>
+        <div style="background: var(--bg-content); padding: 16px; border-radius: var(--radius-md);">
+            <p><strong>Base de datos:</strong> <code id="db-path">Cargando...</code></p>
+            <p><strong>Versión:</strong> <code>1.0.0</code></p>
+            <p><strong>Último backup:</strong> <code id="last-backup">—</code></p>
+        </div>
+        <button class="btn btn-primary" onclick="abrirCarpetaDatos()" style="width: 100%; margin-top: 16px;">
+            📂 Abrir Carpeta de Datos
+        </button>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function cargarConfig() {
+    try {
+        const res = await fetch('/api/ajustes');
+        const ajustes = await res.json();
+        
+        document.getElementById('config-tema').value = ajustes.tema || 'claro';
+        document.getElementById('config-moneda').value = ajustes.moneda || 'ARS';
+        document.getElementById('config-rec-cred').value = ajustes.recargo_credito || '0';
+        document.getElementById('config-rec-deb').value = ajustes.recargo_debito || '0';
+        document.getElementById('config-auto-sku').value = ajustes.auto_sku || '1';
+        document.getElementById('config-sku-pref').value = ajustes.sku_prefijo || 'IND';
+        document.getElementById('db-path').textContent = 'vestipos.db';
+    } catch (error) {
+        showNotification('Error al cargar configuración', 'error');
+    }
+}
+
+document.getElementById('config-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const data = {
+        tema: document.getElementById('config-tema').value,
+        moneda: document.getElementById('config-moneda').value,
+        recargo_credito: document.getElementById('config-rec-cred').value,
+        recargo_debito: document.getElementById('config-rec-deb').value,
+        auto_sku: document.getElementById('config-auto-sku').value,
+        sku_prefijo: document.getElementById('config-sku-pref').value
+    };
+    
+    try {
+        const res = await fetch('/api/ajustes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification('Configuración guardada', 'success');
+        } else {
+            showNotification('Error al guardar', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+});
+
+async function crearBackup() {
+    try {
+        const res = await fetch('/api/backup/crear', { method: 'POST' });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification(`Backup creado: ${result.archivo}`, 'success');
+            document.getElementById('last-backup').textContent = new Date().toLocaleString();
+        } else {
+            showNotification(result.error || 'Error al crear backup', 'error');
+        }
+    } catch (error) {
+        showNotification('Error al crear backup', 'error');
+    }
+}
+
+async function restaurarBackup() {
+    if (!confirm('⚠️ Esto reemplazará la base de datos actual. ¿Continuar?')) return;
+    
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.db';
+    input.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        const formData = new FormData();
+        formData.append('backup', file);
+        
+        try {
+            const res = await fetch('/api/backup/restaurar', {
+                method: 'POST',
+                body: formData
+            });
+            const result = await res.json();
+            
+            if (result.success) {
+                showNotification('Backup restaurado. Recargá la página.', 'success');
+                setTimeout(() => location.reload(), 2000);
+            } else {
+                showNotification(result.error || 'Error al restaurar', 'error');
+            }
+        } catch (error) {
+            showNotification('Error al restaurar backup', 'error');
+        }
+    };
+    input.click();
+}
+
+function abrirCarpetaDatos() {
+    showNotification('Funcionalidad disponible solo en desktop', 'info');
+}
+
+cargarConfig();
+</script>
+{% endblock %}

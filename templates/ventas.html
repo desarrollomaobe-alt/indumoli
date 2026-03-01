@@ -1,0 +1,294 @@
+{% extends "base.html" %}
+
+{% block title %}Ventas - IndumOli POS{% endblock %}
+
+{% block header_icon %}🛒{% endblock %}
+{% block header_title %}Ventas{% endblock %}
+
+{% block content %}
+<div class="ventas-container">
+    <!-- Top Bar -->
+    <div class="ventas-top">
+        <div class="form-group inline">
+            <label>👤 Cliente:</label>
+            <select id="venta-cliente" class="form-control" style="width: 250px;">
+                <option value="">Consumidor Final</option>
+            </select>
+        </div>
+        <div class="form-group inline">
+            <label>💳 Pago:</label>
+            <select id="venta-pago" class="form-control" style="width: 150px;" onchange="recalcularTotal()">
+                <option>Efectivo</option>
+                <option>Débito</option>
+                <option>Crédito</option>
+                <option>Transferencia</option>
+                <option>Cuenta Corriente</option>
+            </select>
+        </div>
+        <div class="form-group inline">
+            <label>Lista:</label>
+            <select id="venta-lista" class="form-control" style="width: 60px;" onchange="recalcularTotal()">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+            </select>
+        </div>
+        <div class="form-group inline">
+            <label>Promo %:</label>
+            <input type="number" id="venta-desc" class="form-control" value="0" style="width: 60px;" onchange="recalcularTotal()">
+        </div>
+        <div class="form-group inline">
+            <label>Nota:</label>
+            <input type="text" id="venta-nota" class="form-control" style="width: 200px;">
+        </div>
+    </div>
+    
+    <!-- Item Bar -->
+    <div class="item-bar">
+        <label>🏷 Producto:</label>
+        <input type="text" id="venta-cod" class="form-control" style="width: 250px;" onkeyup="buscarProductoLive()" placeholder="Código o nombre">
+        <label>Cant:</label>
+        <input type="number" id="venta-cant" class="form-control" value="1" style="width: 70px;">
+        <button class="btn btn-success" onclick="agregarItem()">➕ Agregar</button>
+        <button class="btn btn-danger" onclick="quitarItem()">➖ Quitar</button>
+        <button class="btn btn-primary" style="margin-left: auto;" onclick="finalizarVenta()">✅ Finalizar</button>
+    </div>
+    
+    <!-- Items Table -->
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Código</th>
+                <th>Nombre</th>
+                <th>Precio</th>
+                <th>Cant</th>
+                <th>Subtotal</th>
+            </tr>
+        </thead>
+        <tbody id="venta-items-body">
+            <tr><td colspan="5" class="loading">Sin ítems</td></tr>
+        </tbody>
+    </table>
+    
+    <!-- Total Bar -->
+    <div class="total-bar">
+        <span>TOTAL:</span>
+        <span id="venta-total" class="total-amount">$ 0,00</span>
+    </div>
+    
+    <!-- Product Search Popup -->
+    <div id="product-popup" class="search-popup" style="display: none;">
+        <div class="popup-content" id="popup-results"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let ventaItems = [];
+let productosCache = [];
+
+async function cargarClientes() {
+    try {
+        const res = await fetch('/api/clientes');
+        const clientes = await res.json();
+        const select = document.getElementById('venta-cliente');
+        clientes.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = `${c.id} - ${c.nombre}`;
+            select.appendChild(opt);
+        });
+    } catch (error) {
+        console.error('Error cargando clientes:', error);
+    }
+}
+
+async function buscarProductoLive() {
+    const q = document.getElementById('venta-cod').value.trim();
+    const popup = document.getElementById('product-popup');
+    
+    if (q.length < 2) {
+        popup.style.display = 'none';
+        return;
+    }
+    
+    try {
+        const res = await fetch(`/api/productos?q=${encodeURIComponent(q)}`);
+        productosCache = await res.json();
+        
+        const resultsDiv = document.getElementById('popup-results');
+        resultsDiv.innerHTML = '';
+        
+        if (productosCache.length === 0) {
+            popup.style.display = 'none';
+            return;
+        }
+        
+        productosCache.forEach((p, i) => {
+            const div = document.createElement('div');
+            div.className = 'popup-item';
+            div.innerHTML = `<strong>${p.codigo}</strong> ${p.nombre} - ${formatMoney(p.precio1)} (Stock: ${p.stock})`;
+            div.onclick = () => seleccionarProducto(p);
+            resultsDiv.appendChild(div);
+        });
+        
+        popup.style.display = 'block';
+    } catch (error) {
+        console.error('Error buscando producto:', error);
+    }
+}
+
+function seleccionarProducto(p) {
+    document.getElementById('venta-cod').value = p.codigo;
+    document.getElementById('product-popup').style.display = 'none';
+    document.getElementById('venta-cant').focus();
+}
+
+function agregarItem() {
+    const codigo = document.getElementById('venta-cod').value.trim();
+    const cant = parseInt(document.getElementById('venta-cant').value) || 1;
+    
+    if (!codigo) {
+        showNotification('Ingresá un código', 'warning');
+        return;
+    }
+    
+    const producto = productosCache.find(p => p.codigo === codigo);
+    if (!producto) {
+        showNotification('Producto no encontrado', 'warning');
+        return;
+    }
+    
+    if (producto.stock < cant) {
+        showNotification(`Stock insuficiente: ${producto.stock}`, 'warning');
+        return;
+    }
+    
+    const lista = parseInt(document.getElementById('venta-lista').value);
+    const precioKey = `precio${lista}`;
+    const precio = producto[precioKey] || producto.precio1;
+    const subtotal = precio * cant;
+    
+    ventaItems.push({
+        codigo: producto.codigo,
+        nombre: producto.nombre,
+        precio: precio,
+        cantidad: cant,
+        subtotal: subtotal
+    });
+    
+    renderItems();
+    recalcularTotal();
+    
+    document.getElementById('venta-cod').value = '';
+    document.getElementById('venta-cant').value = '1';
+    document.getElementById('venta-cod').focus();
+}
+
+function quitarItem() {
+    const selected = document.querySelector('#venta-items-body tr.selected');
+    if (!selected) {
+        showNotification('Seleccioná un ítem', 'warning');
+        return;
+    }
+    const index = parseInt(selected.dataset.index);
+    ventaItems.splice(index, 1);
+    renderItems();
+    recalcularTotal();
+}
+
+function renderItems() {
+    const tbody = document.getElementById('venta-items-body');
+    tbody.innerHTML = '';
+    
+    if (ventaItems.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="loading">Sin ítems</td></tr>';
+        return;
+    }
+    
+    ventaItems.forEach((item, i) => {
+        const tr = document.createElement('tr');
+        tr.dataset.index = i;
+        tr.className = i % 2 === 0 ? 'alt' : '';
+        tr.onclick = () => {
+            document.querySelectorAll('#venta-items-body tr').forEach(r => r.classList.remove('selected'));
+            tr.classList.add('selected');
+        };
+        tr.innerHTML = `
+            <td>${item.codigo}</td>
+            <td>${item.nombre}</td>
+            <td>${formatMoney(item.precio)}</td>
+            <td>${item.cantidad}</td>
+            <td>${formatMoney(item.subtotal)}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function recalcularTotal() {
+    let total = ventaItems.reduce((sum, item) => sum + item.subtotal, 0);
+    
+    const desc = parseFloat(document.getElementById('venta-desc').value) || 0;
+    if (desc > 0) {
+        total = total * (1 - desc / 100);
+    }
+    
+    const pago = document.getElementById('venta-pago').value;
+    // Aquí se podrían aplicar recargos por medio de pago
+    
+    document.getElementById('venta-total').textContent = formatMoney(total);
+    return total;
+}
+
+async function finalizarVenta() {
+    if (ventaItems.length === 0) {
+        showNotification('Agregá productos', 'warning');
+        return;
+    }
+    
+    const total = recalcularTotal();
+    const data = {
+        cliente_id: document.getElementById('venta-cliente').value || null,
+        forma_pago: document.getElementById('venta-pago').value,
+        lista: parseInt(document.getElementById('venta-lista').value),
+        promo_pct: parseFloat(document.getElementById('venta-desc').value) || 0,
+        nota: document.getElementById('venta-nota').value,
+        items: ventaItems
+    };
+    
+    try {
+        const res = await fetch('/api/ventas', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification(`✅ Venta #${result.venta_id} - ${formatMoney(result.total)}`, 'success');
+            ventaItems = [];
+            renderItems();
+            recalcularTotal();
+            document.getElementById('venta-nota').value = '';
+            document.getElementById('venta-cod').focus();
+        } else {
+            showNotification(result.error || 'Error al registrar venta', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+}
+
+// Click outside to close popup
+document.addEventListener('click', (e) => {
+    const popup = document.getElementById('product-popup');
+    if (!e.target.closest('#product-popup') && !e.target.closest('#venta-cod')) {
+        popup.style.display = 'none';
+    }
+});
+
+cargarClientes();
+</script>
+{% endblock %}

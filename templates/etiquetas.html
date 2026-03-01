@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block title %}Etiquetas - IndumOli POS{% endblock %}
+
+{% block header_icon %}🏷{% endblock %}
+{% block header_title %}Generador de Etiquetas{% endblock %}
+
+{% block content %}
+<div class="form-card" style="margin-bottom: 20px;">
+    <h3>🏷 Agregar Productos a Etiquetar</h3>
+    <div class="form-row">
+        <div class="form-group">
+            <label>Código/SKU:</label>
+            <input type="text" id="etq-codigo" class="form-control">
+        </div>
+        <div class="form-group">
+            <label>Cantidad:</label>
+            <input type="number" id="etq-cantidad" class="form-control" value="1" min="1">
+        </div>
+        <div class="form-group">
+            <label>Lista de Precios:</label>
+            <select id="etq-lista" class="form-control">
+                <option value="1">Lista 1</option>
+                <option value="2">Lista 2</option>
+                <option value="3">Lista 3</option>
+                <option value="4">Lista 4</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Nombre Tienda:</label>
+            <input type="text" id="etq-tienda" class="form-control" value="IndumOli">
+        </div>
+        <div class="form-group">
+            <label>Tamaño Etiqueta:</label>
+            <select id="etq-tamano" class="form-control">
+                <option value="pequena">Pequeña (50×25 mm)</option>
+                <option value="mediana" selected>Mediana (90×30 mm)</option>
+                <option value="grande">Grande (90×50 mm)</option>
+                <option value="americana">Americana (100×50 mm)</option>
+            </select>
+        </div>
+    </div>
+    <div class="form-actions">
+        <button class="btn btn-success" onclick="agregarProducto()">➕ Agregar</button>
+        <button class="btn btn-danger" onclick="quitarSeleccionado()">➖ Quitar</button>
+        <button class="btn btn-warning" onclick="limpiarTodo()">🗑 Limpiar Todo</button>
+    </div>
+</div>
+
+<div class="content-grid">
+    <div class="list-card">
+        <h3>📋 Productos para Etiquetar</h3>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Código</th>
+                    <th>Nombre</th>
+                    <th>Precio</th>
+                    <th>Cant</th>
+                </tr>
+            </thead>
+            <tbody id="etiquetas-table-body">
+                <tr><td colspan="4" class="loading">Sin productos</td></tr>
+            </tbody>
+        </table>
+    </div>
+    
+    <div class="form-card">
+        <h3>👁 Vista Previa</h3>
+        <div id="etiqueta-preview" style="border: 2px solid #4f46e5; border-radius: 8px; padding: 16px; text-align: center; background: white; min-height: 150px;">
+            <p class="text-muted">Seleccioná un producto para ver la vista previa</p>
+        </div>
+        <div class="form-actions" style="margin-top: 20px;">
+            <button class="btn btn-primary" onclick="exportarPDF()">📄 Exportar PDF</button>
+            <button class="btn btn-warning" onclick="exportarHTML()">🌐 Exportar HTML</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let productosEtiquetas = [];
+
+async function agregarProducto() {
+    const codigo = document.getElementById('etq-codigo').value.trim();
+    const cantidad = parseInt(document.getElementById('etq-cantidad').value) || 1;
+    const lista = document.getElementById('etq-lista').value;
+    
+    if (!codigo) {
+        showNotification('Ingresá un código', 'warning');
+        return;
+    }
+    
+    try {
+        const res = await fetch(`/api/productos?q=${encodeURIComponent(codigo)}`);
+        const productos = await res.json();
+        
+        if (productos.length === 0) {
+            showNotification('Producto no encontrado', 'warning');
+            return;
+        }
+        
+        const p = productos[0];
+        const precioKey = `precio${lista}`;
+        const precio = p[precioKey] || p.precio1;
+        
+        productosEtiquetas.push({
+            codigo: p.codigo,
+            nombre: p.nombre,
+            precio: precio,
+            cantidad: cantidad
+        });
+        
+        renderProductos();
+        document.getElementById('etq-codigo').value = '';
+        document.getElementById('etq-cantidad').value = '1';
+        document.getElementById('etq-codigo').focus();
+    } catch (error) {
+        showNotification('Error al buscar producto', 'error');
+    }
+}
+
+function renderProductos() {
+    const tbody = document.getElementById('etiquetas-table-body');
+    tbody.innerHTML = '';
+    
+    if (productosEtiquetas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="loading">Sin productos</td></tr>';
+        return;
+    }
+    
+    productosEtiquetas.forEach((p, i) => {
+        const tr = document.createElement('tr');
+        tr.className = i % 2 === 0 ? 'alt' : '';
+        tr.onclick = () => mostrarVistaPrevia(p);
+        tr.innerHTML = `
+            <td>${p.codigo}</td>
+            <td>${p.nombre}</td>
+            <td>${formatMoney(p.precio)}</td>
+            <td>${p.cantidad}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function mostrarVistaPrevia(p) {
+    const tienda = document.getElementById('etq-tienda').value || 'IndumOli';
+    const preview = document.getElementById('etiqueta-preview');
+    
+    preview.innerHTML = `
+        <div style="border: 2px solid #4f46e5; border-radius: 8px; overflow: hidden; max-width: 300px; margin: 0 auto;">
+            <div style="background: #4f46e5; color: white; padding: 8px; font-weight: bold;">${tienda.toUpperCase()}</div>
+            <div style="padding: 12px;">
+                <div style="font-weight: bold; color: #0f172a; margin-bottom: 8px;">${p.nombre.substring(0, 30)}</div>
+                <div style="color: #64748b; font-size: 12px; margin-bottom: 8px;">Cód: ${p.codigo}</div>
+                <div style="color: #16a34a; font-size: 20px; font-weight: bold;">${formatMoney(p.precio)}</div>
+            </div>
+        </div>
+    `;
+}
+
+function quitarSeleccionado() {
+    showNotification('Seleccioná un producto de la lista para quitar', 'info');
+}
+
+function limpiarTodo() {
+    productosEtiquetas = [];
+    renderProductos();
+    document.getElementById('etiqueta-preview').innerHTML = '<p class="text-muted">Seleccioná un producto para ver la vista previa</p>';
+}
+
+function exportarPDF() {
+    if (productosEtiquetas.length === 0) {
+        showNotification('Agregá productos primero', 'warning');
+        return;
+    }
+    showNotification('Funcionalidad en desarrollo - Usá exportar HTML', 'info');
+}
+
+function exportarHTML() {
+    if (productosEtiquetas.length === 0) {
+        showNotification('Agregá productos primero', 'warning');
+        return;
+    }
+    
+    const tienda = document.getElementById('etq-tienda').value || 'IndumOli';
+    let html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Etiquetas - ${tienda}</title>`;
+    html += `<style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .grid { display: flex; flex-wrap: wrap; gap: 10px; }
+        .etiqueta { 
+            border: 2px solid #4f46e5; 
+            border-radius: 8px; 
+            width: 90mm; 
+            height: 30mm;
+            overflow: hidden;
+        }
+        .hdr { background: #4f46e5; color: white; padding: 4px; text-align: center; font-weight: bold; }
+        .body { padding: 8px; text-align: center; }
+        .nombre { font-weight: bold; margin-bottom: 4px; }
+        .codigo { color: #64748b; font-size: 12px; margin-bottom: 4px; }
+        .precio { color: #16a34a; font-size: 18px; font-weight: bold; }
+    </style></head><body><div class="grid">`;
+    
+    productosEtiquetas.forEach(p => {
+        for (let i = 0; i < p.cantidad; i++) {
+            html += `
+                <div class="etiqueta">
+                    <div class="hdr">${tienda.toUpperCase()}</div>
+                    <div class="body">
+                        <div class="nombre">${p.nombre.substring(0, 30)}</div>
+                        <div class="codigo">Cód: ${p.codigo}</div>
+                        <div class="precio">${formatMoney(p.precio)}</div>
+                    </div>
+                </div>
+            `;
+        }
+    });
+    
+    html += '</div></body></html>';
+    
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'etiquetas.html';
+    a.click();
+    URL.revokeObjectURL(url);
+    
+    showNotification('HTML exportado - Abrilo en el navegador e imprimí (Ctrl+P)', 'success');
+}
+</script>
+{% endblock %}

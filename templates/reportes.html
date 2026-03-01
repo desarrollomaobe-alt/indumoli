@@ -1,0 +1,647 @@
+{% extends "base.html" %}
+{% block title %}Reportes — IndumOli POS{% endblock %}
+{% block header_icon %}📊{% endblock %}
+{% block header_title %}Reportes y Estadísticas{% endblock %}
+
+{% block extra_css %}
+
+{% endblock %}
+
+{% block content %}
+<div class="report-tabs">
+    <button class="report-tab active"  onclick="showTab('ventas-dia', this)">📈 Ventas por Día</button>
+    <button class="report-tab"         onclick="showTab('ranking',    this)">🏆 Top Productos</button>
+    <button class="report-tab"         onclick="showTab('mensual',    this)">📅 Mensual</button>
+    <button class="report-tab"         onclick="showTab('pagos',      this)">💳 Métodos de Pago</button>
+    <button class="report-tab"         onclick="showTab('gastos',     this)">💸 Gastos</button>
+    <button class="report-tab"         onclick="showTab('exportar',   this)">💾 Exportar</button>
+</div>
+
+<!-- ── Ventas por Día ─────────────────────────────────────────────────────── -->
+<div id="panel-ventas-dia" class="report-panel">
+    <div class="hint-banner">
+        ℹ️ Elegí la cantidad de días y presioná <strong>Generar reporte</strong> para ver el gráfico de barras con las ventas diarias.
+    </div>
+    <div class="controls-row">
+        <div class="form-group">
+            <label>Mostrar últimos</label>
+            <select id="ventas-dias" class="form-control" style="width:110px">
+                <option value="7">7 días</option>
+                <option value="14" selected>14 días</option>
+                <option value="30">30 días</option>
+                <option value="60">60 días</option>
+                <option value="90">90 días</option>
+            </select>
+        </div>
+        <button class="btn btn-primary" onclick="cargarVentasDia()">🔄 Generar reporte</button>
+        <button class="btn btn-warning" onclick="exportarVentasDiaCSV()">📄 Exportar CSV</button>
+    </div>
+    <div class="kpi-cards" id="vd-kpis">
+        <div class="kpi-card-report" style="background:linear-gradient(135deg,#4f46e5,#4338ca);color:white">
+            <h4>💰 Total del período</h4><div class="value" id="vd-total">—</div>
+        </div>
+        <div class="kpi-card-report" style="background:linear-gradient(135deg,#0ea5e9,#0284c7);color:white">
+            <h4>🎫 Ticket promedio</h4><div class="value" id="vd-ticket">—</div>
+        </div>
+        <div class="kpi-card-report" style="background:linear-gradient(135deg,#10b981,#059669);color:white">
+            <h4>🛒 Operaciones</h4><div class="value" id="vd-ops">—</div>
+        </div>
+    </div>
+    <div class="chart-container"><canvas id="chart-vd"></canvas></div>
+</div>
+
+<!-- ── Top Productos ─────────────────────────────────────────────────────── -->
+<div id="panel-ranking" class="report-panel" style="display:none">
+    <div class="hint-banner">
+        ℹ️ Seleccioná el rango de fechas, cuántos productos mostrar y presioná <strong>Generar ranking</strong>.
+    </div>
+    <div class="controls-row">
+        <div class="form-group"><label>Desde</label><input type="date" id="rank-d1" class="form-control" style="width:145px"></div>
+        <div class="form-group"><label>Hasta</label><input type="date" id="rank-d2" class="form-control" style="width:145px"></div>
+        <div class="form-group">
+            <label>Top</label>
+            <select id="rank-top" class="form-control" style="width:80px">
+                <option>5</option><option selected>10</option><option>15</option><option>20</option>
+            </select>
+        </div>
+        <button class="btn btn-primary" onclick="cargarRanking()">🔄 Generar ranking</button>
+    </div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div style="flex:1;min-width:280px">
+            <table class="data-table">
+                <thead><tr><th>#</th><th>Producto</th><th>Unidades</th><th>Total</th><th>Precio prom.</th></tr></thead>
+                <tbody id="rank-tbody"><tr><td colspan="5" class="loading">Presioná Generar ranking</td></tr></tbody>
+            </table>
+        </div>
+        <div style="flex:1;min-width:280px" class="chart-container">
+            <canvas id="chart-rank"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- ── Resumen Mensual ───────────────────────────────────────────────────── -->
+<div id="panel-mensual" class="report-panel" style="display:none">
+    <div class="hint-banner">
+        ℹ️ Ingresá el año y presioná <strong>Calcular</strong>. Verás ventas, gastos y resultado neto mes a mes.
+    </div>
+    <div class="controls-row">
+        <div class="form-group"><label>Año</label>
+            <input type="number" id="mens-anio" class="form-control" style="width:100px">
+        </div>
+        <button class="btn btn-primary" onclick="cargarMensual()">🔄 Calcular</button>
+        <button class="btn btn-warning" onclick="exportarMensualCSV()">📄 Exportar CSV</button>
+    </div>
+    <div class="chart-container"><canvas id="chart-mens"></canvas></div>
+    <table class="data-table" style="margin-top:10px">
+        <thead><tr><th>Mes</th><th>Ventas</th><th>Operaciones</th><th>Gastos</th><th>Neto</th></tr></thead>
+        <tbody id="mens-tbody"><tr><td colspan="5" class="loading">Presioná Calcular</td></tr></tbody>
+    </table>
+</div>
+
+<!-- ── Métodos de Pago ───────────────────────────────────────────────────── -->
+<div id="panel-pagos" class="report-panel" style="display:none">
+    <div class="hint-banner">
+        ℹ️ Seleccioná el período y presioná <strong>Calcular</strong> para ver la distribución por método de pago.
+    </div>
+    <div class="controls-row">
+        <div class="form-group"><label>Desde</label><input type="date" id="pagos-d1" class="form-control" style="width:145px"></div>
+        <div class="form-group"><label>Hasta</label><input type="date" id="pagos-d2" class="form-control" style="width:145px"></div>
+        <button class="btn btn-primary" onclick="cargarPagos()">🔄 Calcular</button>
+    </div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+        <div style="width:300px;flex-shrink:0" class="chart-container"><canvas id="chart-pagos"></canvas></div>
+        <div style="flex:1;min-width:260px">
+            <table class="data-table">
+                <thead><tr><th>Método</th><th>Ops.</th><th>Total</th><th>%</th></tr></thead>
+                <tbody id="pagos-tbody"><tr><td colspan="4" class="loading">Presioná Calcular</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ── Gastos ────────────────────────────────────────────────────────────── -->
+<div id="panel-gastos" class="report-panel" style="display:none">
+    <div class="hint-banner">
+        ℹ️ Seleccioná el período y presioná <strong>Calcular</strong> para ver los gastos por categoría.
+    </div>
+    <div class="controls-row">
+        <div class="form-group"><label>Desde</label><input type="date" id="gast-d1" class="form-control" style="width:145px"></div>
+        <div class="form-group"><label>Hasta</label><input type="date" id="gast-d2" class="form-control" style="width:145px"></div>
+        <button class="btn btn-primary" onclick="cargarGastos()">🔄 Calcular</button>
+    </div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div style="flex:1;min-width:260px" class="chart-container"><canvas id="chart-gast"></canvas></div>
+        <div style="flex:1;min-width:240px">
+            <table class="data-table">
+                <thead><tr><th>Categoría</th><th>Total</th><th>Movs.</th></tr></thead>
+                <tbody id="gast-tbody"><tr><td colspan="3" class="loading">Presioná Calcular</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ── Exportar ──────────────────────────────────────────────────────────── -->
+<div id="panel-exportar" class="report-panel" style="display:none">
+
+    <!-- ══ EXPORTAR EXCEL ══════════════════════════════════════════════════ -->
+    <div class="excel-section">
+        <div class="excel-section-title">
+            <span class="excel-icon">📊</span>
+            <div>
+                <h3>Exportar a Excel</h3>
+                <p>Descargá tus datos con formato profesional, colores y totales automáticos.</p>
+            </div>
+        </div>
+
+        <!-- Stock -->
+        <div class="excel-card">
+            <div class="excel-card-header" style="background:linear-gradient(135deg,#16a34a,#15803d)">
+                <span>📦</span>
+                <div>
+                    <strong>Stock de Productos</strong>
+                    <small>Inventario completo con precios y valor total</small>
+                </div>
+            </div>
+            <div class="excel-card-body">
+                <div class="excel-options">
+                    <div>
+                        <label class="opt-label">Filtrar por stock</label>
+                        <div class="radio-group">
+                            <label><input type="radio" name="stock-filtro" value="todos" checked> Todos</label>
+                            <label><input type="radio" name="stock-filtro" value="bajo"> Bajo (&lt;5)</label>
+                            <label><input type="radio" name="stock-filtro" value="cero"> Sin stock</label>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="opt-label">Listas de precios</label>
+                        <div class="check-group">
+                            <label><input type="checkbox" name="stock-lista" value="1" checked> Lista 1</label>
+                            <label><input type="checkbox" name="stock-lista" value="2" checked> Lista 2</label>
+                            <label><input type="checkbox" name="stock-lista" value="3"> Lista 3</label>
+                            <label><input type="checkbox" name="stock-lista" value="4"> Lista 4</label>
+                        </div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                    <button class="export-btn-xl green" onclick="exportarStockXLSX()">
+                        📊 Descargar Stock.xlsx
+                    </button>
+                    <a href="/api/export/productos/csv" class="export-btn-xl" style="background:#64748b">
+                        📄 Descargar Stock.csv
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ventas -->
+        <div class="excel-card">
+            <div class="excel-card-header" style="background:linear-gradient(135deg,#4f46e5,#4338ca)">
+                <span>🛒</span>
+                <div>
+                    <strong>Historial de Ventas</strong>
+                    <small>Ventas por período con método de pago y totales</small>
+                </div>
+            </div>
+            <div class="excel-card-body">
+                <div class="excel-options">
+                    <div class="form-group" style="margin:0">
+                        <label class="opt-label">Desde</label>
+                        <input type="date" id="exp-d1" class="form-control" style="width:145px">
+                    </div>
+                    <div class="form-group" style="margin:0">
+                        <label class="opt-label">Hasta</label>
+                        <input type="date" id="exp-d2" class="form-control" style="width:145px">
+                    </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                    <button class="export-btn-xl" style="background:#4f46e5;box-shadow:0 4px 12px rgba(79,70,229,.3)"
+                            onclick="exportarVentasXLSX()">
+                        📊 Descargar Ventas.xlsx
+                    </button>
+                    <button class="export-btn-xl" style="background:#64748b" onclick="exportarVentasCSV()">
+                        📄 Descargar Ventas.csv
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Otros CSV rápidos -->
+        <div class="excel-card">
+            <div class="excel-card-header" style="background:linear-gradient(135deg,#0891b2,#0e7490)">
+                <span>📋</span>
+                <div>
+                    <strong>Otros Datos</strong>
+                    <small>Exportación rápida en CSV</small>
+                </div>
+            </div>
+            <div class="excel-card-body">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+                    <a href="/api/export/clientes/csv" class="export-btn-xl blue">👥 Clientes.csv</a>
+                    <button class="export-btn-xl" style="background:#ef4444;box-shadow:0 4px 12px rgba(239,68,68,.25)"
+                            onclick="exportarGastosCSV()">💸 Gastos.csv</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══ IMPORTAR EXCEL ══════════════════════════════════════════════════ -->
+    <div class="excel-section" style="margin-top:24px">
+        <div class="excel-section-title">
+            <span class="excel-icon" style="background:linear-gradient(135deg,#f59e0b,#d97706)">⬆️</span>
+            <div>
+                <h3>Importar Productos desde Excel / CSV</h3>
+                <p>Cargá o actualizás tu catálogo masivamente. Si el código ya existe, actualiza el registro.</p>
+            </div>
+        </div>
+
+        <div class="excel-card">
+            <div class="excel-card-header" style="background:linear-gradient(135deg,#d97706,#b45309)">
+                <span>📥</span>
+                <div>
+                    <strong>Cargar archivo</strong>
+                    <small>Formatos aceptados: .xlsx · .csv (UTF-8)</small>
+                </div>
+            </div>
+            <div class="excel-card-body">
+
+                <!-- Descarga plantilla -->
+                <div class="hint-banner" style="margin-bottom:14px">
+                    💡 ¿Primera vez? Descargá la plantilla con el formato correcto y completala.
+                    <a href="/api/export/plantilla/xlsx" class="btn btn-ghost"
+                       style="margin-left:10px;height:30px;font-size:12px;padding:0 12px">
+                        ⬇️ Plantilla.xlsx
+                    </a>
+                </div>
+
+                <!-- Drop zone -->
+                <div class="drop-zone" id="import-drop"
+                     onclick="document.getElementById('import-file').click()"
+                     ondragover="event.preventDefault();this.classList.add('drag-over')"
+                     ondragleave="this.classList.remove('drag-over')"
+                     ondrop="handleDrop(event)">
+                    <div class="drop-icon">📂</div>
+                    <p class="drop-label">Hacé clic o arrastrá tu archivo aquí</p>
+                    <p class="drop-hint">.xlsx o .csv · máx. 10 MB</p>
+                    <p id="drop-filename" style="font-weight:700;color:var(--primary);margin-top:6px"></p>
+                </div>
+                <input type="file" id="import-file" accept=".xlsx,.xls,.csv"
+                       style="display:none" onchange="onFileSelected(this)">
+
+                <div style="display:flex;gap:10px;margin-top:14px;align-items:center;flex-wrap:wrap">
+                    <button class="export-btn-xl" id="btn-import"
+                            style="background:#d97706;box-shadow:0 4px 12px rgba(217,119,6,.3)"
+                            onclick="importarProductos()" disabled>
+                        ⬆️ Importar ahora
+                    </button>
+                    <button class="btn btn-ghost" onclick="resetImport()">✖ Cancelar</button>
+                    <span id="import-loading" style="display:none;color:var(--primary);font-size:13px">
+                        ⏳ Procesando...
+                    </span>
+                </div>
+
+                <!-- Resultado -->
+                <div id="import-result" style="display:none;margin-top:16px"></div>
+            </div>
+        </div>
+
+        <!-- Columnas aceptadas -->
+        <div class="excel-card" style="margin-top:12px">
+            <div class="excel-card-header" style="background:linear-gradient(135deg,#475569,#334155)">
+                <span>📋</span>
+                <div><strong>Columnas reconocidas</strong><small>Nombres alternativos aceptados</small></div>
+            </div>
+            <div class="excel-card-body" style="padding-top:10px">
+                <table class="data-table" style="font-size:12px">
+                    <thead><tr><th>Campo</th><th>Nombres de columna válidos</th><th>Requerido</th></tr></thead>
+                    <tbody>
+                        <tr><td><strong>nombre</strong></td><td>nombre, name, producto, descripcion</td><td style="color:var(--danger);font-weight:700">✔ Sí</td></tr>
+                        <tr class="alt"><td><strong>codigo</strong></td><td>codigo, code, cod</td><td>Auto si vacío</td></tr>
+                        <tr><td><strong>sku</strong></td><td>sku</td><td>Auto si vacío</td></tr>
+                        <tr class="alt"><td><strong>talle</strong></td><td>talle, size</td><td>—</td></tr>
+                        <tr><td><strong>color</strong></td><td>color</td><td>—</td></tr>
+                        <tr class="alt"><td><strong>precio1</strong></td><td>precio1, precio, price, p1, precio 1</td><td>—</td></tr>
+                        <tr><td><strong>precio2-4</strong></td><td>precio2, p2, precio 2 … (mismo patrón)</td><td>—</td></tr>
+                        <tr class="alt"><td><strong>stock</strong></td><td>stock, cantidad, qty, existencia</td><td>—</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const CHART_COLORS = ['#4f46e5','#0ea5e9','#10b981','#f59e0b','#dc2626','#7c3aed','#ec4899','#06b6d4','#22c55e','#f97316'];
+let charts = {};
+let _ventasDiaData = [];
+
+// ── Tab switching ───────────────────────────────────────────────────────────
+function showTab(id, btn) {
+    document.querySelectorAll('.report-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.report-panel').forEach(p => p.style.display = 'none');
+    btn.classList.add('active');
+    document.getElementById('panel-' + id).style.display = 'block';
+}
+
+// ── Init dates ──────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+    const today = new Date().toISOString().split('T')[0];
+    const ago30 = new Date(Date.now() - 30*864e5).toISOString().split('T')[0];
+    ['rank-d1','pagos-d1','gast-d1','exp-d1'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.value = ago30;
+    });
+    ['rank-d2','pagos-d2','gast-d2','exp-d2'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.value = today;
+    });
+    document.getElementById('mens-anio').value = new Date().getFullYear();
+    cargarVentasDia();
+});
+
+// ── Ventas por día ──────────────────────────────────────────────────────────
+async function cargarVentasDia() {
+    const dias = document.getElementById('ventas-dias').value;
+    const data = await apiRequest(`/api/reportes/ventas-dia?dias=${dias}`);
+    _ventasDiaData = data;
+    const total = data.reduce((s,d) => s+d.total, 0);
+    const ops   = data.reduce((s,d) => s+d.ops,   0);
+    document.getElementById('vd-total').textContent  = formatMoney(total);
+    document.getElementById('vd-ticket').textContent = formatMoney(total / (ops||1));
+    document.getElementById('vd-ops').textContent    = ops;
+
+    const ctx = document.getElementById('chart-vd').getContext('2d');
+    if (charts.vd) charts.vd.destroy();
+    charts.vd = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.fecha),
+            datasets: [{
+                label: 'Ventas $',
+                data: data.map(d => d.total),
+                backgroundColor: data.map((_,i) => i===data.length-1 ? '#4f46e5' : 'rgba(79,70,229,.45)'),
+                borderRadius: 5,
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, ticks: { callback: v => '$'+v.toLocaleString('es-AR') } } }
+        }
+    });
+}
+
+function exportarVentasDiaCSV() {
+    if (!_ventasDiaData.length) { showNotification('Generá el reporte primero', 'warning'); return; }
+    const rows = [['Fecha','Total','Operaciones'], ..._ventasDiaData.map(d=>[d.fecha,d.total,d.ops])];
+    downloadCSV(rows, 'ventas_por_dia.csv');
+}
+
+// ── Ranking ─────────────────────────────────────────────────────────────────
+async function cargarRanking() {
+    const d1 = document.getElementById('rank-d1').value;
+    const d2 = document.getElementById('rank-d2').value;
+    const top = document.getElementById('rank-top').value;
+    const data = await apiRequest(`/api/reportes/ranking?d1=${d1}&d2=${d2}&top=${top}`);
+    const medals = ['🥇','🥈','🥉'];
+    const tbody = document.getElementById('rank-tbody');
+    tbody.innerHTML = data.map((r,i) => `
+        <tr class="${i%2?'':'alt'}" ${i<3?`style="background:${['#fef9c3','#f1f5f9','#fff7ed'][i]}"`:''}">
+            <td>${medals[i]||i+1}</td>
+            <td><strong>${r.nombre}</strong></td>
+            <td>${r.qty}</td>
+            <td class="text-success">${formatMoney(r.total)}</td>
+            <td style="color:var(--text-muted)">${formatMoney(r.total/r.qty)}</td>
+        </tr>`).join('') || '<tr><td colspan="5" class="loading">Sin datos en el período</td></tr>';
+
+    const ctx = document.getElementById('chart-rank').getContext('2d');
+    if (charts.rank) charts.rank.destroy();
+    charts.rank = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.nombre.substring(0,18)),
+            datasets: [{ label:'Unidades', data: data.map(d=>d.qty),
+                backgroundColor: CHART_COLORS, borderRadius: 4 }]
+        },
+        options: {
+            responsive:true, maintainAspectRatio:false, indexAxis:'y',
+            plugins:{ legend:{display:false} }
+        }
+    });
+}
+
+// ── Mensual ─────────────────────────────────────────────────────────────────
+async function cargarMensual() {
+    const year = document.getElementById('mens-anio').value;
+    const data = await apiRequest(`/api/reportes/mensual?year=${year}`);
+    const tbody = document.getElementById('mens-tbody');
+    tbody.innerHTML = data.map((r,i) => `
+        <tr class="${i%2?'':'alt'}">
+            <td><strong>${r.mes}</strong></td>
+            <td class="text-success">${formatMoney(r.ventas)}</td>
+            <td style="text-align:center">${r.ops}</td>
+            <td class="text-danger">${formatMoney(r.gastos)}</td>
+            <td style="font-weight:700;color:${r.neto>=0?'var(--success)':'var(--danger)'}">${formatMoney(r.neto)}</td>
+        </tr>`).join('');
+
+    const ctx = document.getElementById('chart-mens').getContext('2d');
+    if (charts.mens) charts.mens.destroy();
+    charts.mens = new Chart(ctx, {
+        type:'line',
+        data:{
+            labels: data.map(d=>d.mes),
+            datasets:[
+                { label:'Ventas', data:data.map(d=>d.ventas),
+                  borderColor:'#4f46e5', backgroundColor:'rgba(79,70,229,.1)', fill:true, tension:.4 },
+                { label:'Gastos', data:data.map(d=>d.gastos),
+                  borderColor:'#dc2626', backgroundColor:'rgba(220,38,38,.07)', fill:true, tension:.4 }
+            ]
+        },
+        options:{ responsive:true, maintainAspectRatio:false,
+            scales:{ y:{ beginAtZero:true } } }
+    });
+}
+
+async function exportarMensualCSV() {
+    const year = document.getElementById('mens-anio').value;
+    const data = await apiRequest(`/api/reportes/mensual?year=${year}`);
+    const rows = [['Mes','Ventas','Operaciones','Gastos','Neto'],
+                  ...data.map(r=>[r.mes,r.ventas,r.ops,r.gastos,r.neto])];
+    downloadCSV(rows, `resumen_${year}.csv`);
+}
+
+// ── Pagos ────────────────────────────────────────────────────────────────────
+async function cargarPagos() {
+    const d1 = document.getElementById('pagos-d1').value;
+    const d2 = document.getElementById('pagos-d2').value;
+    const data = await apiRequest(`/api/reportes/pagos?d1=${d1}&d2=${d2}`);
+    const grand = data.reduce((s,d)=>s+d.total,0)||1;
+    const tbody = document.getElementById('pagos-tbody');
+    tbody.innerHTML = data.map((r,i) => `
+        <tr class="${i%2?'':'alt'}">
+            <td>${r.mp}</td><td style="text-align:center">${r.ops}</td>
+            <td class="text-success">${formatMoney(r.total)}</td>
+            <td style="text-align:center">${(r.total/grand*100).toFixed(1)}%</td>
+        </tr>`).join('') || '<tr><td colspan="4" class="loading">Sin datos</td></tr>';
+
+    const ctx = document.getElementById('chart-pagos').getContext('2d');
+    if (charts.pagos) charts.pagos.destroy();
+    charts.pagos = new Chart(ctx, {
+        type:'doughnut',
+        data:{ labels:data.map(d=>d.mp), datasets:[{ data:data.map(d=>d.total), backgroundColor:CHART_COLORS, hoverOffset:6 }] },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom', labels:{font:{size:12}} } } }
+    });
+}
+
+// ── Gastos ───────────────────────────────────────────────────────────────────
+async function cargarGastos() {
+    const d1 = document.getElementById('gast-d1').value;
+    const d2 = document.getElementById('gast-d2').value;
+    const data = await apiRequest(`/api/reportes/gastos-categoria?d1=${d1}&d2=${d2}`);
+    const tbody = document.getElementById('gast-tbody');
+    tbody.innerHTML = data.map((r,i) => `
+        <tr class="${i%2?'':'alt'}">
+            <td><strong>${r.categoria}</strong></td>
+            <td class="text-danger">${formatMoney(r.total)}</td>
+            <td style="text-align:center">${r.ops}</td>
+        </tr>`).join('') || '<tr><td colspan="3" class="loading">Sin gastos en el período</td></tr>';
+
+    const ctx = document.getElementById('chart-gast').getContext('2d');
+    if (charts.gast) charts.gast.destroy();
+    charts.gast = new Chart(ctx, {
+        type:'bar', indexAxis:'y',
+        data:{ labels:data.map(d=>d.categoria.substring(0,18)),
+               datasets:[{ label:'Gastos', data:data.map(d=>d.total), backgroundColor:'#dc2626', borderRadius:4 }] },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+                  scales:{ x:{ beginAtZero:true, ticks:{callback:v=>'$'+v.toLocaleString('es-AR')} } } }
+    });
+}
+
+// ── Exportar CSV ─────────────────────────────────────────────────────────────
+function exportarVentasCSV() {
+    const d1 = document.getElementById('exp-d1').value;
+    const d2 = document.getElementById('exp-d2').value;
+    if (!d1||!d2){ showNotification('Ingresá las fechas primero','warning'); return; }
+    window.open(`/api/ventas/historial?d1=${d1}&d2=${d2}`, '_blank');
+}
+function exportarGastosCSV() { window.open('/api/gastos', '_blank'); }
+
+// ── Exportar XLSX — Stock ─────────────────────────────────────────────────────
+function exportarStockXLSX() {
+    const filtro = document.querySelector('input[name="stock-filtro"]:checked')?.value || 'todos';
+    const listas = [...document.querySelectorAll('input[name="stock-lista"]:checked')]
+                     .map(el => el.value).join(',') || '1';
+    window.location = `/api/export/stock/xlsx?filtro=${filtro}&listas=${listas}`;
+    showNotification('📊 Generando Excel de stock...', 'info');
+}
+
+// ── Exportar XLSX — Ventas ────────────────────────────────────────────────────
+function exportarVentasXLSX() {
+    const d1 = document.getElementById('exp-d1').value;
+    const d2 = document.getElementById('exp-d2').value;
+    if (!d1||!d2){ showNotification('Ingresá las fechas primero','warning'); return; }
+    window.location = `/api/export/ventas/xlsx?d1=${d1}&d2=${d2}`;
+    showNotification('📊 Generando Excel de ventas...', 'info');
+}
+
+// ── Importación ───────────────────────────────────────────────────────────────
+let _importFile = null;
+
+function onFileSelected(input) {
+    const file = input.files[0];
+    if (!file) return;
+    _importFile = file;
+    const zone = document.getElementById('import-drop');
+    zone.classList.add('has-file');
+    document.getElementById('drop-filename').textContent = `📎 ${file.name}  (${(file.size/1024).toFixed(1)} KB)`;
+    document.getElementById('btn-import').disabled = false;
+}
+
+function handleDrop(e) {
+    e.preventDefault();
+    document.getElementById('import-drop').classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    // Trigger the input so onFileSelected runs
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const inp = document.getElementById('import-file');
+    inp.files = dt.files;
+    onFileSelected(inp);
+}
+
+function resetImport() {
+    _importFile = null;
+    document.getElementById('import-file').value = '';
+    document.getElementById('drop-filename').textContent = '';
+    document.getElementById('import-drop').classList.remove('has-file','drag-over');
+    document.getElementById('btn-import').disabled = true;
+    document.getElementById('import-result').style.display = 'none';
+    document.getElementById('import-result').innerHTML = '';
+}
+
+async function importarProductos() {
+    if (!_importFile) { showNotification('Seleccioná un archivo primero','warning'); return; }
+
+    const btn     = document.getElementById('btn-import');
+    const loading = document.getElementById('import-loading');
+    const result  = document.getElementById('import-result');
+
+    btn.disabled = true;
+    loading.style.display = 'inline-flex';
+    result.style.display  = 'none';
+
+    try {
+        const fd = new FormData();
+        fd.append('file', _importFile);
+
+        const res  = await fetch('/api/import/productos', { method:'POST', body:fd });
+        const data = await res.json();
+
+        if (data.error) throw new Error(data.error);
+
+        const hasErrors = data.errores && data.errores.length > 0;
+        const cls = hasErrors ? 'import-result-warn' : 'import-result-ok';
+        const icon = hasErrors ? '⚠️' : '✅';
+
+        let html = `
+          <div class="${cls}">
+            <h4>${icon} Importación completada — ${data.total_filas} filas procesadas</h4>
+            <span class="import-stat">✅ <span style="color:var(--success)">${data.creados} creados</span></span>
+            <span class="import-stat">🔄 <span style="color:var(--primary)">${data.actualizados} actualizados</span></span>
+            ${hasErrors ? `<span class="import-stat">❌ <span style="color:var(--danger)">${data.errores.length} errores</span></span>` : ''}
+        `;
+        if (hasErrors) {
+            html += `<ul class="error-list">${data.errores.map(e=>`<li>Fila ${e.fila}: ${e.msg}</li>`).join('')}</ul>`;
+        }
+        html += `</div>`;
+
+        result.innerHTML = html;
+        result.style.display = 'block';
+
+        if (!hasErrors) {
+            showNotification(`✅ ${data.creados} creados, ${data.actualizados} actualizados`, 'success');
+        } else {
+            showNotification(`⚠️ ${data.errores.length} filas con errores`, 'warning');
+        }
+    } catch(e) {
+        result.innerHTML = `<div class="import-result-warn"><h4>❌ Error al importar</h4><p>${e.message}</p></div>`;
+        result.style.display = 'block';
+        showNotification(e.message, 'error');
+    } finally {
+        btn.disabled = false;
+        loading.style.display = 'none';
+    }
+}
+
+// ── Util: download CSV ────────────────────────────────────────────────────────
+function downloadCSV(rows, filename) {
+    const csv = rows.map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent('\uFEFF' + csv);
+    a.download = filename;
+    a.click();
+}
+</script>
+{% endblock %}

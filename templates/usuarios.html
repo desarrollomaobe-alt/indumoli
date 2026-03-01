@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+
+{% block title %}Usuarios - IndumOli POS{% endblock %}
+
+{% block header_icon %}👤{% endblock %}
+{% block header_title %}Usuarios{% endblock %}
+
+{% block content %}
+<div class="content-grid">
+    <div class="form-card">
+        <h3>👤 Gestionar Usuario</h3>
+        <form id="usuario-form">
+            <input type="hidden" id="user-id">
+            <div class="form-group">
+                <label>Usuario *</label>
+                <input type="text" id="user-nombre" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>Contraseña</label>
+                <input type="password" id="user-password" class="form-control" placeholder="Dejar vacío para no cambiar">
+            </div>
+            <div class="form-group">
+                <label>Rol *</label>
+                <select id="user-rol" class="form-control" required>
+                    <option value="viewer">Viewer (Solo lectura)</option>
+                    <option value="cajero">Cajero</option>
+                    <option value="stock">Stock</option>
+                    <option value="admin">Administrador</option>
+                </select>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">💾 Guardar</button>
+                <button type="button" class="btn btn-danger" onclick="borrarUsuario()">🗑 Borrar</button>
+                <button type="button" class="btn" onclick="limpiarForm()">✖ Limpiar</button>
+            </div>
+        </form>
+    </div>
+    
+    <div class="list-card">
+        <div class="list-header">
+            <h3>📋 Usuarios del Sistema</h3>
+            <button class="btn btn-primary" onclick="cargarUsuarios()">🔄 Actualizar</button>
+        </div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Usuario</th>
+                    <th>Rol</th>
+                </tr>
+            </thead>
+            <tbody id="usuarios-table-body">
+                <tr><td colspan="3" class="loading">Cargando...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function cargarUsuarios() {
+    try {
+        const res = await fetch('/api/usuarios');
+        const usuarios = await res.json();
+        renderUsuarios(usuarios);
+    } catch (error) {
+        showNotification('Error al cargar usuarios', 'error');
+    }
+}
+
+function renderUsuarios(usuarios) {
+    const tbody = document.getElementById('usuarios-table-body');
+    tbody.innerHTML = '';
+    
+    if (usuarios.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="loading">Sin usuarios</td></tr>';
+        return;
+    }
+    
+    usuarios.forEach((u, i) => {
+        const tr = document.createElement('tr');
+        tr.className = i % 2 === 0 ? 'alt' : '';
+        tr.onclick = () => seleccionarUsuario(u);
+        tr.innerHTML = `
+            <td>${u.id}</td>
+            <td>${u.usuario}</td>
+            <td><span class="badge badge-${u.rol}">${u.rol.toUpperCase()}</span></td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function seleccionarUsuario(u) {
+    document.getElementById('user-id').value = u.id;
+    document.getElementById('user-nombre').value = u.usuario;
+    document.getElementById('user-rol').value = u.rol;
+    document.getElementById('user-password').value = '';
+}
+
+function limpiarForm() {
+    document.getElementById('usuario-form').reset();
+    document.getElementById('user-id').value = '';
+}
+
+async function borrarUsuario() {
+    const id = document.getElementById('user-id').value;
+    const usuario = document.getElementById('user-nombre').value;
+    
+    if (!id) {
+        showNotification('Seleccioná un usuario', 'warning');
+        return;
+    }
+    
+    if (usuario === 'admin') {
+        showNotification('No se puede borrar el usuario admin', 'warning');
+        return;
+    }
+    
+    if (!confirm(`¿Borrar usuario "${usuario}"?`)) return;
+    
+    try {
+        const res = await fetch(`/api/usuarios/${id}`, { method: 'DELETE' });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification('Usuario eliminado', 'success');
+            limpiarForm();
+            cargarUsuarios();
+        } else {
+            showNotification(result.error || 'Error al eliminar', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+}
+
+document.getElementById('usuario-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const data = {
+        usuario: document.getElementById('user-nombre').value,
+        rol: document.getElementById('user-rol').value,
+        password: document.getElementById('user-password').value
+    };
+    
+    if (!data.usuario || !data.rol) {
+        showNotification('Usuario y rol obligatorios', 'warning');
+        return;
+    }
+    
+    try {
+        const res = await fetch('/api/usuarios', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification('Usuario guardado', 'success');
+            limpiarForm();
+            cargarUsuarios();
+        } else {
+            showNotification(result.error || 'Error al guardar', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+});
+
+cargarUsuarios();
+</script>
+{% endblock %}

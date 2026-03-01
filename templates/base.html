@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}IndumOli POS{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="closeSidebar()"></div>
+
+<div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <span class="logo-icon">🛍</span>
+                <div class="logo-text">
+                    <h1>IndumOli</h1>
+                    <p>Punto de Venta</p>
+                </div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section">Principal</div>
+
+            <a href="{{ url_for('dashboard') }}"
+               class="nav-item {% if request.endpoint == 'dashboard' %}active{% endif %}">
+                <span class="nav-icon c-inicio">🏠</span><span>Inicio</span>
+            </a>
+
+            {% if 'ventas' in perms %}
+            <a href="{{ url_for('ventas') }}"
+               class="nav-item {% if request.endpoint == 'ventas' %}active{% endif %}">
+                <span class="nav-icon c-ventas">🛒</span><span>Ventas</span>
+            </a>
+            {% endif %}
+
+            {% if 'productos' in perms %}
+            <a href="{{ url_for('productos') }}"
+               class="nav-item {% if request.endpoint == 'productos' %}active{% endif %}">
+                <span class="nav-icon c-articulos">📦</span><span>Artículos</span>
+            </a>
+            {% endif %}
+
+            {% if 'clientes' in perms %}
+            <a href="{{ url_for('clientes') }}"
+               class="nav-item {% if request.endpoint == 'clientes' %}active{% endif %}">
+                <span class="nav-icon c-clientes">👥</span><span>Clientes</span>
+            </a>
+            {% endif %}
+
+            {% if 'gastos' in perms %}
+            <a href="{{ url_for('gastos') }}"
+               class="nav-item {% if request.endpoint == 'gastos' %}active{% endif %}">
+                <span class="nav-icon c-gastos">💸</span><span>Gastos</span>
+            </a>
+            {% endif %}
+
+            {% if 'devoluciones' in perms or 'cierre' in perms or 'remitos' in perms %}
+            <div class="nav-section">Operaciones</div>
+            {% endif %}
+
+            {% if 'devoluciones' in perms %}
+            <a href="{{ url_for('devoluciones') }}"
+               class="nav-item {% if request.endpoint == 'devoluciones' %}active{% endif %}">
+                <span class="nav-icon c-devol">↩️</span><span>Devoluciones</span>
+            </a>
+            {% endif %}
+
+            {% if 'remitos' in perms %}
+            <a href="{{ url_for('remitos') }}"
+               class="nav-item {% if request.endpoint == 'remitos' %}active{% endif %}">
+                <span class="nav-icon c-remitos">📋</span><span>Remitos</span>
+            </a>
+            {% endif %}
+
+            {% if 'cierre' in perms %}
+            <a href="{{ url_for('cierre') }}"
+               class="nav-item {% if request.endpoint == 'cierre' %}active{% endif %}">
+                <span class="nav-icon c-cierre">🏦</span><span>Cierre de Caja</span>
+            </a>
+            {% endif %}
+
+            {% if 'proveedores' in perms or 'etiquetas' in perms or 'reportes' in perms %}
+            <div class="nav-section">Gestión</div>
+            {% endif %}
+
+            {% if 'proveedores' in perms %}
+            <a href="{{ url_for('proveedores') }}"
+               class="nav-item {% if request.endpoint == 'proveedores' %}active{% endif %}">
+                <span class="nav-icon c-proveedores">🏭</span><span>Proveedores</span>
+            </a>
+            {% endif %}
+
+            {% if 'stock_control' in perms %}
+            <a href="{{ url_for('stock_control') }}"
+               class="nav-item {% if request.endpoint == 'stock_control' %}active{% endif %}">
+                <span class="nav-icon c-stock">📦</span><span>Control de Stock</span>
+            </a>
+            {% endif %}
+
+            {% if 'etiquetas' in perms %}
+            <a href="{{ url_for('etiquetas') }}"
+               class="nav-item {% if request.endpoint == 'etiquetas' %}active{% endif %}">
+                <span class="nav-icon c-etiquetas">🏷️</span><span>Etiquetas</span>
+            </a>
+            {% endif %}
+
+            {% if 'reportes' in perms %}
+            <a href="{{ url_for('reportes') }}"
+               class="nav-item {% if request.endpoint == 'reportes' %}active{% endif %}">
+                <span class="nav-icon c-reportes">📊</span><span>Reportes</span>
+            </a>
+            {% endif %}
+
+            {% if 'usuarios' in perms or 'config' in perms %}
+            <div class="nav-section">Sistema</div>
+            {% endif %}
+
+            {% if 'usuarios' in perms %}
+            <a href="{{ url_for('usuarios') }}"
+               class="nav-item {% if request.endpoint == 'usuarios' %}active{% endif %}">
+                <span class="nav-icon c-usuarios">👤</span><span>Usuarios</span>
+            </a>
+            {% endif %}
+
+            {% if 'config' in perms %}
+            <a href="{{ url_for('configuracion') }}"
+               class="nav-item {% if request.endpoint == 'configuracion' %}active{% endif %}">
+                <span class="nav-icon c-config">⚙️</span><span>Configuración</span>
+            </a>
+            {% endif %}
+        </nav>
+
+        <div class="sidebar-footer">
+            <a href="{{ url_for('logout') }}" class="nav-item logout">
+                <span class="nav-icon c-salir">🚪</span><span>Salir</span>
+            </a>
+        </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main-content">
+        <header class="content-header">
+            <div class="header-gradient"></div>
+            <div class="header-content">
+                <button class="hamburger" onclick="toggleSidebar()">☰</button>
+                <div class="header-icon">
+                    <span>{% block header_icon %}🏠{% endblock %}</span>
+                </div>
+                <h1>{% block header_title %}Dashboard{% endblock %}</h1>
+                <div class="header-user">
+                    👤 {{ usuario }}
+                    <span style="opacity:.7;margin-left:6px;font-size:11px;">{{ rol|upper }}</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="content-body">
+            {% block content %}{% endblock %}
+        </div>
+
+        <footer class="status-bar">
+            <span id="status-time"></span>
+        </footer>
+    </main>
+</div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

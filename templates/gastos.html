@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block title %}Gastos - IndumOli POS{% endblock %}
+
+{% block header_icon %}💸{% endblock %}
+{% block header_title %}Gastos{% endblock %}
+
+{% block content %}
+<div class="content-grid">
+    <div class="form-card">
+        <h3>💸 Nuevo Gasto</h3>
+        <form id="gasto-form">
+            <div class="form-group">
+                <label>Categoría *</label>
+                <input type="text" id="gasto-categoria" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>Descripción</label>
+                <input type="text" id="gasto-desc" class="form-control">
+            </div>
+            <div class="form-group">
+                <label>Medio de Pago</label>
+                <select id="gasto-medio" class="form-control">
+                    <option>Efectivo</option>
+                    <option>Banco</option>
+                    <option>Tarjeta</option>
+                    <option>Otro</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Monto *</label>
+                <input type="number" id="gasto-monto" class="form-control" step="0.01" required>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-success">➕ Agregar</button>
+                <button type="button" class="btn" onclick="limpiarForm()">✖ Limpiar</button>
+            </div>
+        </form>
+    </div>
+    
+    <div class="list-card">
+        <div class="list-header">
+            <h3>📋 Historial de Gastos</h3>
+            <button class="btn btn-primary" onclick="cargarGastos()">🔄 Actualizar</button>
+        </div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Fecha</th>
+                    <th>Categoría</th>
+                    <th>Medio</th>
+                    <th>Monto</th>
+                    <th>Descripción</th>
+                </tr>
+            </thead>
+            <tbody id="gastos-table-body">
+                <tr><td colspan="6" class="loading">Cargando...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function cargarGastos() {
+    try {
+        const res = await fetch('/api/gastos');
+        const gastos = await res.json();
+        renderGastos(gastos);
+    } catch (error) {
+        showNotification('Error al cargar gastos', 'error');
+    }
+}
+
+function renderGastos(gastos) {
+    const tbody = document.getElementById('gastos-table-body');
+    tbody.innerHTML = '';
+    
+    if (gastos.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="loading">Sin gastos registrados</td></tr>';
+        return;
+    }
+    
+    gastos.forEach((g, i) => {
+        const tr = document.createElement('tr');
+        tr.className = i % 2 === 0 ? 'alt' : '';
+        tr.innerHTML = `
+            <td>${g.id}</td>
+            <td>${formatDate(g.creado)}</td>
+            <td>${g.categoria}</td>
+            <td>${g.medio}</td>
+            <td class="text-danger">${formatMoney(g.monto)}</td>
+            <td>${g.descripcion || '-'}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function limpiarForm() {
+    document.getElementById('gasto-form').reset();
+}
+
+document.getElementById('gasto-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const data = {
+        categoria: document.getElementById('gasto-categoria').value,
+        descripcion: document.getElementById('gasto-desc').value,
+        medio: document.getElementById('gasto-medio').value,
+        monto: parseFloat(document.getElementById('gasto-monto').value)
+    };
+    
+    if (!data.categoria) {
+        showNotification('Categoría requerida', 'warning');
+        return;
+    }
+    
+    try {
+        const res = await fetch('/api/gastos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification('Gasto registrado', 'success');
+            limpiarForm();
+            cargarGastos();
+        } else {
+            showNotification(result.error || 'Error al registrar', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+});
+
+cargarGastos();
+</script>
+{% endblock %}

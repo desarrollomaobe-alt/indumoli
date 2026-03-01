@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}Clientes - IndumOli POS{% endblock %}
+
+{% block header_icon %}👥{% endblock %}
+{% block header_title %}Clientes{% endblock %}
+
+{% block content %}
+<div class="content-grid">
+    <div class="form-card">
+        <h3>👥 Cliente</h3>
+        <form id="cliente-form">
+            <input type="hidden" id="cli-id">
+            <div class="form-group">
+                <label>Nombre *</label>
+                <input type="text" id="cli-nombre" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>Teléfono</label>
+                <input type="text" id="cli-telefono" class="form-control">
+            </div>
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="cli-email" class="form-control">
+            </div>
+            <div class="form-group">
+                <label>CUIT/DNI</label>
+                <input type="text" id="cli-doc" class="form-control">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">💾 Guardar</button>
+                <button type="button" class="btn btn-danger" onclick="borrarCliente()">🗑 Borrar</button>
+                <button type="button" class="btn" onclick="limpiarForm()">✖ Limpiar</button>
+            </div>
+        </form>
+    </div>
+    
+    <div class="list-card">
+        <div class="list-header">
+            <div class="search-box">
+                <span>🔍</span>
+                <input type="text" id="search-clientes" placeholder="Buscar cliente..." onkeyup="buscarClientes()">
+            </div>
+            <button class="btn btn-primary" onclick="cargarClientes()">🔄 Actualizar</button>
+        </div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Teléfono</th>
+                    <th>Email</th>
+                    <th>CUIT/DNI</th>
+                    <th>Saldo</th>
+                </tr>
+            </thead>
+            <tbody id="clientes-table-body">
+                <tr><td colspan="5" class="loading">Cargando...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let clientesData = [];
+
+async function cargarClientes() {
+    try {
+        const res = await fetch('/api/clientes?q=' + encodeURIComponent(document.getElementById('search-clientes').value));
+        clientesData = await res.json();
+        renderClientes();
+    } catch (error) {
+        showNotification('Error al cargar clientes', 'error');
+    }
+}
+
+function renderClientes() {
+    const tbody = document.getElementById('clientes-table-body');
+    tbody.innerHTML = '';
+    
+    if (clientesData.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="loading">Sin clientes</td></tr>';
+        return;
+    }
+    
+    clientesData.forEach((c, i) => {
+        const tr = document.createElement('tr');
+        tr.className = i % 2 === 0 ? 'alt' : '';
+        tr.onclick = () => seleccionarCliente(c);
+        tr.innerHTML = `
+            <td>${c.nombre}</td>
+            <td>${c.telefono || '-'}</td>
+            <td>${c.email || '-'}</td>
+            <td>${c.doc || '-'}</td>
+            <td class="${c.saldo > 0 ? 'stock-crit' : ''}">${formatMoney(c.saldo)}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function seleccionarCliente(c) {
+    document.getElementById('cli-id').value = c.id;
+    document.getElementById('cli-nombre').value = c.nombre;
+    document.getElementById('cli-telefono').value = c.telefono || '';
+    document.getElementById('cli-email').value = c.email || '';
+    document.getElementById('cli-doc').value = c.doc || '';
+}
+
+function limpiarForm() {
+    document.getElementById('cliente-form').reset();
+    document.getElementById('cli-id').value = '';
+}
+
+async function borrarCliente() {
+    const id = document.getElementById('cli-id').value;
+    if (!id) {
+        showNotification('Seleccioná un cliente', 'warning');
+        return;
+    }
+    if (!confirm('¿Borrar cliente?')) return;
+    
+    try {
+        await fetch(`/api/clientes/${id}`, { method: 'DELETE' });
+        showNotification('Cliente eliminado', 'success');
+        limpiarForm();
+        cargarClientes();
+    } catch (error) {
+        showNotification('Error al eliminar', 'error');
+    }
+}
+
+document.getElementById('cliente-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const data = {
+        id: document.getElementById('cli-id').value || null,
+        nombre: document.getElementById('cli-nombre').value,
+        telefono: document.getElementById('cli-telefono').value,
+        email: document.getElementById('cli-email').value,
+        doc: document.getElementById('cli-doc').value
+    };
+    
+    if (!data.nombre) {
+        showNotification('Nombre obligatorio', 'warning');
+        return;
+    }
+    
+    try {
+        const res = await fetch('/api/clientes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification('Cliente guardado', 'success');
+            limpiarForm();
+            cargarClientes();
+        } else {
+            showNotification(result.error || 'Error al guardar', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+});
+
+function buscarClientes() {
+    cargarClientes();
+}
+
+cargarClientes();
+</script>
+{% endblock %}

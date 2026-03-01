@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block title %}Productos - IndumOli POS{% endblock %}
+
+{% block header_icon %}📦{% endblock %}
+{% block header_title %}Artículos{% endblock %}
+
+{% block content %}
+<div class="content-grid">
+    <!-- Formulario -->
+    <div class="form-card">
+        <h3>📦 Producto</h3>
+        <form id="producto-form">
+            <input type="hidden" id="prod-id">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Código</label>
+                    <input type="text" id="prod-codigo" class="form-control" placeholder="Auto-generado">
+                </div>
+                <div class="form-group">
+                    <label>SKU</label>
+                    <input type="text" id="prod-sku" class="form-control">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Nombre *</label>
+                <input type="text" id="prod-nombre" class="form-control" required onblur="generarAutoCodigo()">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Talle</label>
+                    <input type="text" id="prod-talle" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>Color</label>
+                    <input type="text" id="prod-color" class="form-control">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Precio 1</label>
+                    <input type="number" id="prod-p1" class="form-control" step="0.01" value="0">
+                </div>
+                <div class="form-group">
+                    <label>Precio 2</label>
+                    <input type="number" id="prod-p2" class="form-control" step="0.01" value="0">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Precio 3</label>
+                    <input type="number" id="prod-p3" class="form-control" step="0.01" value="0">
+                </div>
+                <div class="form-group">
+                    <label>Precio 4</label>
+                    <input type="number" id="prod-p4" class="form-control" step="0.01" value="0">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Stock</label>
+                <input type="number" id="prod-stock" class="form-control" value="0">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">💾 Guardar</button>
+                <button type="button" class="btn btn-danger" onclick="borrarProducto()">🗑 Borrar</button>
+                <button type="button" class="btn" onclick="limpiarForm()">✖ Limpiar</button>
+            </div>
+        </form>
+    </div>
+    
+    <!-- Lista -->
+    <div class="list-card">
+        <div class="list-header">
+            <div class="search-box">
+                <span>🔍</span>
+                <input type="text" id="search-productos" placeholder="Buscar producto..." onkeyup="buscarProductos()">
+            </div>
+            <button class="btn btn-primary" onclick="cargarProductos()">🔄 Actualizar</button>
+        </div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Código</th>
+                    <th>SKU</th>
+                    <th>Nombre</th>
+                    <th>Talle</th>
+                    <th>Color</th>
+                    <th>P1</th>
+                    <th>P2</th>
+                    <th>Stock</th>
+                </tr>
+            </thead>
+            <tbody id="productos-table-body">
+                <tr><td colspan="8" class="loading">Cargando...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let productosData = [];
+let autoCodigoGenerado = false;
+
+async function cargarProductos() {
+    try {
+        const res = await fetch('/api/productos?q=' + encodeURIComponent(document.getElementById('search-productos').value));
+        productosData = await res.json();
+        renderProductos();
+    } catch (error) {
+        showNotification('Error al cargar productos', 'error');
+    }
+}
+
+function renderProductos() {
+    const tbody = document.getElementById('productos-table-body');
+    tbody.innerHTML = '';
+    
+    if (productosData.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="loading">Sin productos</td></tr>';
+        return;
+    }
+    
+    productosData.forEach((p, i) => {
+        const tr = document.createElement('tr');
+        tr.className = i % 2 === 0 ? 'alt' : '';
+        tr.onclick = () => seleccionarProducto(p);
+        tr.innerHTML = `
+            <td>${p.codigo}</td>
+            <td>${p.sku || '-'}</td>
+            <td>${p.nombre}</td>
+            <td>${p.talle || '-'}</td>
+            <td>${p.color || '-'}</td>
+            <td>${formatMoney(p.precio1)}</td>
+            <td>${formatMoney(p.precio2)}</td>
+            <td class="${p.stock < 5 ? 'stock-crit' : ''}">${p.stock}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function seleccionarProducto(p) {
+    document.getElementById('prod-id').value = p.id;
+    document.getElementById('prod-codigo').value = p.codigo;
+    document.getElementById('prod-sku').value = p.sku || '';
+    document.getElementById('prod-nombre').value = p.nombre;
+    document.getElementById('prod-talle').value = p.talle || '';
+    document.getElementById('prod-color').value = p.color || '';
+    document.getElementById('prod-p1').value = p.precio1;
+    document.getElementById('prod-p2').value = p.precio2;
+    document.getElementById('prod-p3').value = p.precio3;
+    document.getElementById('prod-p4').value = p.precio4;
+    document.getElementById('prod-stock').value = p.stock;
+    autoCodigoGenerado = false;
+}
+
+function limpiarForm() {
+    document.getElementById('producto-form').reset();
+    document.getElementById('prod-id').value = '';
+    autoCodigoGenerado = false;
+}
+
+async function generarAutoCodigo() {
+    const nombre = document.getElementById('prod-nombre').value.trim();
+    if (!nombre || autoCodigoGenerado) return;
+    
+    try {
+        const res = await fetch('/api/ajustes');
+        const ajustes = await res.json();
+        
+        if (ajustes.auto_sku === '1') {
+            const prefijo = ajustes.sku_prefijo || 'IND';
+            const slug = nombre.toUpperCase().split(' ').slice(0, 3).map(p => p[0]).join('').substring(0, 6);
+            const codigo = `${prefijo.substring(0,4)}-${slug}-0001`;
+            
+            document.getElementById('prod-codigo').value = codigo;
+            document.getElementById('prod-sku').value = codigo;
+            autoCodigoGenerado = true;
+        }
+    } catch (error) {
+        console.error('Error generando auto-código:', error);
+    }
+}
+
+async function borrarProducto() {
+    const codigo = document.getElementById('prod-codigo').value;
+    if (!codigo) {
+        showNotification('Seleccioná un producto', 'warning');
+        return;
+    }
+    if (!confirm(`¿Borrar producto ${codigo}?`)) return;
+    
+    try {
+        await fetch(`/api/productos/${encodeURIComponent(codigo)}`, { method: 'DELETE' });
+        showNotification('Producto eliminado', 'success');
+        limpiarForm();
+        cargarProductos();
+    } catch (error) {
+        showNotification('Error al eliminar', 'error');
+    }
+}
+
+document.getElementById('producto-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const data = {
+        codigo: document.getElementById('prod-codigo').value,
+        sku: document.getElementById('prod-sku').value,
+        nombre: document.getElementById('prod-nombre').value,
+        talle: document.getElementById('prod-talle').value,
+        color: document.getElementById('prod-color').value,
+        precio1: parseFloat(document.getElementById('prod-p1').value) || 0,
+        precio2: parseFloat(document.getElementById('prod-p2').value) || 0,
+        precio3: parseFloat(document.getElementById('prod-p3').value) || 0,
+        precio4: parseFloat(document.getElementById('prod-p4').value) || 0,
+        stock: parseInt(document.getElementById('prod-stock').value) || 0
+    };
+    
+    if (!data.nombre) {
+        showNotification('Nombre obligatorio', 'warning');
+        return;
+    }
+    
+    try {
+        const res = await fetch('/api/productos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification(result.updated ? 'Producto actualizado' : 'Producto guardado', 'success');
+            limpiarForm();
+            cargarProductos();
+        } else {
+            showNotification(result.error || 'Error al guardar', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+});
+
+function buscarProductos() {
+    cargarProductos();
+}
+
+cargarProductos();
+</script>
+{% endblock %}

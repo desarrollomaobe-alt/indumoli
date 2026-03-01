@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}Inicio — IndumOli POS{% endblock %}
+{% block header_icon %}🏠{% endblock %}
+{% block header_title %}Panel Principal{% endblock %}
+
+{% block content %}
+<div class="kpi-row">
+    <div class="kpi-card" data-color="#4f46e5">
+        <div class="kpi-icon">💰</div>
+        <div class="kpi-value" id="kpi-ventas">$ 0,00</div>
+        <div class="kpi-label">Ventas de Hoy</div>
+    </div>
+    <div class="kpi-card" data-color="#0ea5e9">
+        <div class="kpi-icon">🎫</div>
+        <div class="kpi-value" id="kpi-ticket">$ 0,00</div>
+        <div class="kpi-label">Ticket Promedio</div>
+    </div>
+    <div class="kpi-card" data-color="#10b981">
+        <div class="kpi-icon">👥</div>
+        <div class="kpi-value" id="kpi-clientes">0</div>
+        <div class="kpi-label">Clientes Registrados</div>
+    </div>
+    <div class="kpi-card" data-color="#f59e0b">
+        <div class="kpi-icon">🛒</div>
+        <div class="kpi-value" id="kpi-ops">0</div>
+        <div class="kpi-label">Operaciones Hoy</div>
+    </div>
+    <div class="kpi-card" data-color="#dc2626">
+        <div class="kpi-icon">⚠️</div>
+        <div class="kpi-value" id="kpi-stock">0</div>
+        <div class="kpi-label">Stock Crítico (&lt;5)</div>
+    </div>
+</div>
+
+<div class="tables-row">
+    <div class="table-card">
+        <h3>📋 Últimas Ventas</h3>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Hora</th>
+                    <th>Cliente</th>
+                    <th>Pago</th>
+                    <th>Total</th>
+                </tr>
+            </thead>
+            <tbody id="ventas-tbody">
+                <tr><td colspan="5" class="loading">Cargando...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="table-card">
+        <h3>🔴 Stock Crítico</h3>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Código</th>
+                    <th>Nombre</th>
+                    <th>Stock</th>
+                </tr>
+            </thead>
+            <tbody id="stock-tbody">
+                <tr><td colspan="3" class="loading">Cargando...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div style="display:flex;justify-content:flex-end;gap:8px;">
+    <button class="btn btn-ghost" onclick="loadDashboard()">🔄 Actualizar</button>
+    {% if 'ventas' in perms %}
+    <a href="{{ url_for('ventas') }}" class="btn btn-primary">➕ Nueva Venta</a>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function loadDashboard() {
+    // KPIs
+    try {
+        const kpi = await apiRequest('/api/kpi');
+        document.getElementById('kpi-ventas').textContent   = formatMoney(kpi.ventas);
+        document.getElementById('kpi-ticket').textContent   = formatMoney(kpi.ticket_promedio);
+        document.getElementById('kpi-clientes').textContent = kpi.clientes;
+        document.getElementById('kpi-ops').textContent      = kpi.operaciones;
+        document.getElementById('kpi-stock').textContent    = kpi.stock_bajo;
+    } catch(e) { console.error('KPI error', e); }
+
+    // Ventas recientes
+    try {
+        const ventas = await apiRequest('/api/ventas/recientes');
+        const tbody = document.getElementById('ventas-tbody');
+        if (!ventas.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="loading">Sin ventas hoy</td></tr>';
+        } else {
+            tbody.innerHTML = ventas.slice(0,15).map((v,i) => `
+                <tr class="${i%2?'':'alt'}">
+                    <td><strong>#${v.id}</strong></td>
+                    <td style="color:var(--text-muted);font-size:12px">${formatTime(v.creado)}</td>
+                    <td>${v['COALESCE(c.nombre,\'Consumidor Final\')'] || v.nombre || 'Consumidor Final'}</td>
+                    <td><span class="badge badge-primary">${v.forma_pago || 'Efectivo'}</span></td>
+                    <td class="text-success">${formatMoney(v.total)}</td>
+                </tr>`).join('');
+        }
+    } catch(e) { console.error('Ventas error', e); }
+
+    // Stock crítico
+    try {
+        const stock = await apiRequest('/api/stock/bajo');
+        const tbody = document.getElementById('stock-tbody');
+        if (!stock.length) {
+            tbody.innerHTML = '<tr><td colspan="3" class="loading" style="color:var(--success)">✅ Stock normal</td></tr>';
+        } else {
+            tbody.innerHTML = stock.map((s,i) => `
+                <tr class="${i%2?'':'alt'}">
+                    <td style="font-size:12px;color:var(--text-muted)">${s.codigo}</td>
+                    <td>${s.nombre}</td>
+                    <td class="${s.stock===0?'text-danger':'stock-crit'}">${s.stock===0?'SIN STOCK':s.stock}</td>
+                </tr>`).join('');
+        }
+    } catch(e) { console.error('Stock error', e); }
+}
+
+function formatTime(iso) {
+    const d = new Date(iso);
+    return d.toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'});
+}
+
+loadDashboard();
+setInterval(loadDashboard, 30000);
+</script>
+{% endblock %}

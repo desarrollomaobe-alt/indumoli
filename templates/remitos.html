@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block title %}Remitos - IndumOli POS{% endblock %}
+
+{% block header_icon %}📋{% endblock %}
+{% block header_title %}Remitos{% endblock %}
+
+{% block content %}
+<div class="form-card" style="margin-bottom: 20px;">
+    <h3>📋 Nuevo Remito</h3>
+    <div class="form-row">
+        <div class="form-group">
+            <label>Cliente (opcional):</label>
+            <select id="remito-cliente" class="form-control">
+                <option value="">Consumidor Final</option>
+            </select>
+        </div>
+        <div class="form-group" style="flex: 1;">
+            <label>Observaciones:</label>
+            <input type="text" id="remito-obs" class="form-control" placeholder="Observaciones del remito">
+        </div>
+    </div>
+</div>
+
+<div class="form-card" style="margin-bottom: 20px;">
+    <h3>➕ Agregar Productos</h3>
+    <div class="form-row">
+        <div class="form-group">
+            <label>Código/SKU:</label>
+            <input type="text" id="remito-codigo" class="form-control">
+        </div>
+        <div class="form-group">
+            <label>Cantidad:</label>
+            <input type="number" id="remito-cantidad" class="form-control" value="1" min="1">
+        </div>
+        <button class="btn btn-success" onclick="agregarProducto()" style="align-self: flex-end; margin-left: 16px;">
+            ➕ Agregar
+        </button>
+        <button class="btn btn-danger" onclick="quitarSeleccionado()" style="align-self: flex-end; margin-left: 8px;">
+            ➖ Quitar
+        </button>
+    </div>
+</div>
+
+<div class="list-card">
+    <div class="list-header">
+        <h3>📦 Productos del Remito</h3>
+        <button class="btn btn-primary" onclick="finalizarRemito()">✅ Finalizar Remito</button>
+    </div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Código</th>
+                <th>Nombre</th>
+                <th>Cantidad</th>
+            </tr>
+        </thead>
+        <tbody id="remito-table-body">
+            <tr><td colspan="3" class="loading">Sin productos</td></tr>
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let remitoItems = [];
+
+async function cargarClientes() {
+    try {
+        const res = await fetch('/api/clientes');
+        const clientes = await res.json();
+        const select = document.getElementById('remito-cliente');
+        clientes.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = `${c.id} - ${c.nombre}`;
+            select.appendChild(opt);
+        });
+    } catch (error) {
+        console.error('Error cargando clientes:', error);
+    }
+}
+
+async function agregarProducto() {
+    const codigo = document.getElementById('remito-codigo').value.trim();
+    const cantidad = parseInt(document.getElementById('remito-cantidad').value) || 1;
+    
+    if (!codigo) {
+        showNotification('Ingresá un código', 'warning');
+        return;
+    }
+    
+    try {
+        const res = await fetch(`/api/productos?q=${encodeURIComponent(codigo)}`);
+        const productos = await res.json();
+        
+        if (productos.length === 0) {
+            showNotification('Producto no encontrado', 'warning');
+            return;
+        }
+        
+        const p = productos[0];
+        remitoItems.push({
+            codigo: p.codigo,
+            nombre: p.nombre,
+            cantidad: cantidad
+        });
+        
+        renderItems();
+        document.getElementById('remito-codigo').value = '';
+        document.getElementById('remito-cantidad').value = '1';
+        document.getElementById('remito-codigo').focus();
+    } catch (error) {
+        showNotification('Error al buscar producto', 'error');
+    }
+}
+
+function renderItems() {
+    const tbody = document.getElementById('remito-table-body');
+    tbody.innerHTML = '';
+    
+    if (remitoItems.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="loading">Sin productos</td></tr>';
+        return;
+    }
+    
+    remitoItems.forEach((item, i) => {
+        const tr = document.createElement('tr');
+        tr.className = i % 2 === 0 ? 'alt' : '';
+        tr.innerHTML = `
+            <td>${item.codigo}</td>
+            <td>${item.nombre}</td>
+            <td>${item.cantidad}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function quitarSeleccionado() {
+    showNotification('Funcionalidad en desarrollo', 'info');
+}
+
+async function finalizarRemito() {
+    if (remitoItems.length === 0) {
+        showNotification('Agregá productos primero', 'warning');
+        return;
+    }
+    
+    const data = {
+        cliente: document.getElementById('remito-cliente').value,
+        observaciones: document.getElementById('remito-obs').value,
+        items: remitoItems
+    };
+    
+    try {
+        const res = await fetch('/api/remitos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        
+        if (result.success) {
+            showNotification(`✅ Remito #${result.remito_id} generado`, 'success');
+            remitoItems = [];
+            renderItems();
+            document.getElementById('remito-obs').value = '';
+        } else {
+            showNotification(result.error || 'Error al generar remito', 'error');
+        }
+    } catch (error) {
+        showNotification('Error de conexión', 'error');
+    }
+}
+
+cargarClientes();
+</script>
+{% endblock %}
